@@ -35,7 +35,7 @@ export function formatNumber(v: number, { kind, n }: Notation): Shown {
 export function formatEng(v: number, offset: number): Shown {
   const e = Math.floor(exponent(v) / 3) * 3 + offset * 3, m = scale(v, -e);
   const whole = Math.max(1, exponent(m) + 1);
-  if (whole > 10 || Math.abs(e) > 99) return scientific(v, 10, false);
+  if (whole > 10 || Math.abs(e) > 299) return scientific(v, 10, false);
   const places = 10 - whole;
   return { main: trim(round(m, places).toFixed(places)), exp: String(e) };
 }

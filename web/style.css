@@ -20,16 +20,16 @@ header { display: none; }
 #status span { padding: 3px 6px; border-radius: 4px; background: #ffffff0f; }
 #status [data-on=SHIFT] { color: #1f1f1f; background: var(--amber); }
 #status :is([data-on="▲"], [data-on="▼"]) { padding: 3px 0; background: none; font-size: 9px; }
+#status .about { color: #4fc1ff; background: none; } #status .nuclear, #status [data-on=MeV] { color: #4ec9b0; }
 #screen svg { display: block; width: 100%; height: 100%; min-height: 0; }
 #screen text { font-family: var(--mono); text-anchor: middle; fill: currentColor; font-variant-ligatures: none; }
 #screen path { fill: none; stroke: currentColor; stroke-width: .75; stroke-linecap: round; stroke-linejoin: round; }
-#expression { grid-row: 2; }
-#expression .number { color: #b5cea8; } #expression .operator { color: #d4d4d4; } #expression .function { color: #dcdcaa; } #expression .name { color: #9cdcfe; } #expression .bracket { color: #ffd700; } #expression .blank { color: #6e6e6e; stroke-dasharray: 1.4 1.2; }
+#expression { grid-row: 2; cursor: text; touch-action: none; }
+#expression .number { color: #b5cea8; } #expression .operator { color: #d4d4d4; } #expression .function { color: #dcdcaa; } #expression .name { color: #9cdcfe; } #expression .constant { color: #4fc1ff; } #expression .nuclear { color: #4ec9b0; } #expression .bracket { color: #ffd700; } #expression .blank { color: #6e6e6e; stroke-dasharray: 1.4 1.2; }
 #result { grid-row: 3; color: #fff; }
 [data-state=edit] #result { color: #6e6e6e; }
 #screen .squiggle { stroke: #f14c4c; stroke-width: .7; }
 .cursor { fill: #aeafad; animation: blink 1.06s step-end infinite; }
-.cursor.block { fill: #569cd6; fill-opacity: .45; }
 .cursor.full { fill: #f14c4c; }
 @keyframes blink { 50% { opacity: 0; } }
 #screen[data-more~=left] #expression { mask: linear-gradient(90deg, #0000, #000 28px); }
@@ -56,26 +56,28 @@ header { display: none; }
 #functions, #numbers { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
 #functions { grid-row: 3; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #numbers { grid-row: 4; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-button { position: relative; min-width: 0; border: 0; padding: 0; font: 500 min(4.6cqw, 2.2cqh)/1 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--key); border-radius: 8px; cursor: pointer; white-space: nowrap; touch-action: manipulation; transition: background .1s; }
-button.number, button.sign, button.danger, button.equals { font-size: min(5.6cqw, 2.8cqh); }
+button { position: relative; display: grid; place-items: center; min-width: 0; border: 0; padding: 0; font: 500 min(5.6cqw, 2.65cqh)/1 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--key); border-radius: 8px; cursor: pointer; white-space: nowrap; touch-action: manipulation; transition: background .1s; }
+button.number, button.sign, button.danger, button.equals { font-size: min(6.8cqw, 3.3cqh); }
 button.number { color: #fff; background: var(--key-number); }
-.number:is([data-key=ans], [data-key=exp]) { font-size: min(4.4cqw, 2.2cqh); }
+.number:is([data-key=ans], [data-key=exp]) { font-size: min(5.6cqw, 2.65cqh); }
 button.sign { color: #75beff; background: #26394a; }
-button.danger { color: var(--red); background: #40292a; font-size: min(4.6cqw, 2.3cqh); }
+button.danger { color: var(--red); background: #40292a; font-size: min(5.6cqw, 2.65cqh); }
 button.equals { color: #fff; background: var(--accent); }
 button.move { color: var(--dim); background: #222; }
-button.shift { color: var(--amber); background: #38301f; font-size: min(3.8cqw, 1.8cqh); }
+button.shift { color: var(--amber); background: #38301f; font-size: min(4.6cqw, 2.2cqh); }
 button.shift.held { color: #1f1f1f; background: var(--amber); }
 [data-key=hyp].held { color: #fff; background: #04395e; }
-button svg { display: block; height: min(6cqw, 3cqh); margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+button svg { display: block; height: min(7cqw, 3.4cqh); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The other uses of a key sit along its top edge. */
-.has-shift .main { display: block; translate: 0 28%; }
-.shifted { position: absolute; top: 9%; font-size: min(3cqw, 1.5cqh); }
+/* Main labels are always centred. The other use of a key sits above, in the corner. */
+.main { display: block; }
+.shifted { position: absolute; top: 7%; font-size: min(3.4cqw, 1.6cqh); }
+sup { position: relative; top: -.5em; font-size: .68em; line-height: 0; vertical-align: baseline; }
+sub { position: relative; top: .28em; font-size: .7em; line-height: 0; vertical-align: baseline; }
 .shifted { left: 8%; color: var(--amber); }
 /* After SHIFT, each key shows what it will do. */
 [data-held=shift] .has-shift .main { display: none; }
-[data-held=shift] .has-shift .shifted { position: static; font-size: min(4.6cqw, 2.2cqh); }
+[data-held=shift] .has-shift .shifted { position: static; font-size: min(5.6cqw, 2.65cqh); }
 [data-held=shift] :is(#functions, #numbers) button:not(.has-shift, .shift) { opacity: .38; }
 
 @media (hover: hover) { :is(#functions, #numbers) button:hover { filter: brightness(1.18); } }
@@ -96,9 +98,9 @@ button:focus-visible { outline: 2px solid #3794ff; outline-offset: 1px; }
   #screen { grid-area: 1 / 1 / 2 / 3; padding: 6px 12px; }
   #functions { grid-area: 2 / 1; } #numbers { grid-area: 2 / 2; }
   #functions, #numbers { gap: 4px; }
-  button { font-size: min(2.1cqw, 4.2cqh); } button.number, button.sign, button.danger, button.equals { font-size: min(2.8cqw, 5.4cqh); }
-  button.shift { font-size: min(1.7cqw, 3.4cqh); } .number:is([data-key=ans], [data-key=exp]) { font-size: min(2.2cqw, 4.4cqh); } button svg { height: 6.5cqh; }
-  .shifted { font-size: 2.8cqh; }
-  [data-held=shift] .has-shift .shifted { font-size: 4.2cqh; }
+  button { font-size: min(2.5cqw, 5cqh); } button.number, button.sign, button.danger, button.equals { font-size: min(3.2cqw, 6.2cqh); }
+  button.shift { font-size: min(2.1cqw, 4.2cqh); } .number:is([data-key=ans], [data-key=exp]) { font-size: min(2.6cqw, 5cqh); } button svg { height: 6.5cqh; }
+  .shifted { top: 4%; font-size: 3cqh; }
+  [data-held=shift] .has-shift .shifted { font-size: 5cqh; }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } .cursor { animation: none; } }

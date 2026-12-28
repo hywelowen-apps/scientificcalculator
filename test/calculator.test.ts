@@ -47,8 +47,6 @@ test("functions", () => cases([
   ["s:cu 5 add s:cu open neg 27 close eq", "-1.290024053"],
   ["7 s:pow 123 eq", "1.988647795"],
   ["3 s:exp eq", "9.424777961"],
-  ["7 s:mul 4 eq", "840"],
-  ["10 s:div 4 eq", "210"],
   ["4.25 s:ans 2 eq", "243.5070629"],
 ]));
 
@@ -72,10 +70,10 @@ test("fractions", () => {
     ["3 frac 1 frac 4 add 1 frac 2 frac 3 eq", "4⌟11⌟12"],
     ["2 frac 4 eq", "1⌟2"],
     ["1 frac 2 add 1.6 eq", "2.1"],
-    ["2.75 eq frac", "2⌟3⌟4"],
-    ["2.75 eq frac s:sd", "11⌟4"],
-    ["1 frac 2 eq frac", "0.5"],
-    ["1 frac 2 eq frac frac", "1⌟2"],
+    ["2.75 eq sd", "2⌟3⌟4"],
+    ["2.75 eq sd s:sd", "11⌟4"],
+    ["1 frac 2 eq sd", "0.5"],
+    ["1 frac 2 eq sd sd", "1⌟2"],
     ["1 frac 2 frac 3 eq s:sd", "5⌟3"],
     ["1 frac 2 frac 3 eq s:sd s:sd", "1⌟2⌟3"],
     ["1 div 3 eq", "0.333333333"],
@@ -92,7 +90,7 @@ test("percentages", () => {
     ["3500 mul 25 s:open sub", "2625"],
     ["300 add 500 s:open", "160"],
     ["46 sub 40 s:open", "15"],
-    ["46 sub 40 s:open left left left left left left 8 eq", "20"],
+    ["46 sub 40 s:open left left left left left del 8 eq", "20"],
   ]);
 });
 
@@ -116,7 +114,7 @@ test("Fix, Sci, Norm, Rnd and ENG", () => {
     ["9999999999 add 1 eq", "1e10"],
     ["9999999999 eq", "9999999999"],
     ["6.02 exp 23 mul 123456789 eq", "7.432098698e31"],
-    ["1 exp 99 eq", "1e99"], ["1 exp neg 99 eq", "1e-99"], ["1 exp 50 eq eng", "100e48"],
+    ["1 exp 99 eq", "1e99"], ["1 exp 299 eq", "1e299"], ["1 exp 300 eq", "Math ERROR"], ["1 exp neg 99 eq", "1e-99"], ["1 exp 50 eq eng", "100e48"],
     ["1.5 exp neg 20 eq", "1.5e-20"], [fix3 + "1 exp 30 eq", "1e30"], ["mode mode 2 4 9.9999 exp 40 eq", "1.000e41"],
     ["56088 eq eng", "56.088e3"],
     ["0.08125 eq eng", "81.25e-3"],
@@ -146,11 +144,11 @@ test("errors put the cursor where the problem is", () => {
   press("5", c);
   assert.equal(read(c), "Math ERROR");
   assert.equal(press("left", c).view().cursor!.at, 2);
-  assert.equal(read(press("right 7 eq", c)), "4");
+  assert.equal(read(press("right right del 7 eq", c)), "4");
   cases([
     ["2 add mul 3 eq", "Syntax ERROR"], ["2 add eq", "Syntax ERROR"], ["close eq", "Syntax ERROR"], ["1.2.3 eq", "Syntax ERROR"],
     ["sqrt neg 1 eq", "Math ERROR"], ["70 s:inv eq", "Math ERROR"], ["tan 90 eq", "Math ERROR"], ["ln 0 eq", "Math ERROR"],
-    ["0 pow 0 eq", "Math ERROR"], ["2 pow 999 eq", "Math ERROR"], ["2 sub 3 s:div 5 eq", "Math ERROR"],
+    ["0 pow 0 eq", "Math ERROR"], ["2 pow 999 eq", "Math ERROR"],
     [`${"open ".repeat(30)}1 eq`, "Stack ERROR"],
   ]);
   assert.equal(read(press("ac", press("1 div 0 eq"))), "0");
@@ -158,9 +156,8 @@ test("errors put the cursor where the problem is", () => {
 
 test("editing and replay", () => {
   cases([
-    ["123 left left 9 eq", "193"],
-    ["123 left left s:del 9 eq", "1923"],
-    ["123 left left del eq", "13"],
+    ["123 left left 9 eq", "1923"],
+    ["123 left left del eq", "23"],
     ["123 del eq", "12"],
     ["1 add 1 eq 2 add 2 eq ac up up", "2"],
     ["1 add 1 eq 2 add 2 eq up", "2"],
@@ -186,10 +183,10 @@ test("opens what an older version saved, without the functions that have gone", 
 });
 
 test("clearing", () => {
-  const c = press("5 eq s:9 eq");
+  const c = press("5 eq s:ac eq");
   assert.deepEqual([c.ans.v, c.history.length], [0, 0]);
-  assert.equal(press("mode 2 s:9 ac").unit, "Rad");
-  assert.equal(press("mode 2 s:9 eq").unit, "Deg");
+  assert.equal(press("mode 2 s:ac ac").unit, "Rad");
+  assert.equal(press("mode 2 s:ac eq").unit, "Deg");
 });
 
 test("absolute values", () => cases([
@@ -200,6 +197,64 @@ test("absolute values", () => cases([
 test("S⇔D switches between fraction and decimal", () => cases([
   ["1 frac 4 eq sd", "0.25"], ["1 frac 4 eq sd sd", "1⌟4"], ["0.75 eq sd", "3⌟4"],
 ]));
+
+test("constants", () => {
+  // Checked against the CODATA 2022 table.
+  cases([
+    ["s:7 eq", "299792458"], ["s:8 eq", "6.62607015e-34"], ["s:9 eq", "1.054571818e-34"], ["s:4 eq", "1.602176634e-19"], ["s:5 eq", "1.380649e-23"],
+    ["s:6 eq", "6.02214076e23"], ["s:1 eq", "6.6743e-11"], ["s:2 eq", "8.854187819e-12"], ["s:3 eq", "1.256637061e-6"], ["s:mul eq", "9.109383714e-31"],
+    ["s:div eq", "1.672621926e-27"], ["s:add eq", "1.674927501e-27"], ["s:sub eq", "1.660539069e-27"],
+    // 1/√(ε₀μ₀) is the speed of light, mₑc² is 0.511 MeV, and the Stefan–Boltzmann constant goes below 1e-99 on the way.
+    ["1 div sqrt open s:2 s:3 close eq", "299792458"], ["s:mul s:7 sq div s:4 eq", "510998.9507"],
+    ["2 s:exp pow 5 s:5 pow 4 div open 15 s:8 cu s:7 sq eq", "5.670374419e-8"],
+  ]);
+});
+
+test("constants in nuclear units", () => {
+  const N = "mode 3 2 ";
+  cases(([
+    ["s:7 eq", "197.3269805"], ["s:8 eq", "4.135667697e-21"], ["s:9 eq", "6.58211957e-22"], ["s:4 eq", "7.297352564e-3"], ["s:5 eq", "8.617333262e-11"],
+    ["s:6 eq", "6.02214076e23"], ["s:mul eq", "0.510998951"], ["s:div eq", "938.2720894"], ["s:1 eq", "1875.612945"], ["s:2 eq", "3727.379412"],
+    ["s:3 eq", "3.152451254e-14"], ["s:add eq", "939.5654219"], ["s:sub eq", "931.4941037"],
+    // The binding energy of the deuteron, e²/4πε₀, and the speed of light in fm/s.
+    ["s:div add s:add sub s:1 eq", "2.22456637"], ["s:4 s:7 eq", "1.439964547"], ["s:7 div s:9 eq", "2.99792458e23"],
+    // A power applies to all of ħc.
+    ["s:7 sq div s:7 eq", "197.3269805"],
+  ] as [string, string][]).map(([keys, want]) => [N + keys, want]));
+  assert.equal(press(N + "s:7 sq").view().line.join(""), "(ħc)²");
+  // An earlier calculation keeps its units after a switch, and the setting is saved.
+  const c = press("s:mul eq " + N + "up eq");
+  assert.equal(read(c), "9.109383714e-31");
+  const d = new Calculator();
+  d.load(c.save());
+  assert.equal(read(press("s:mul eq", d)), "0.510998951");
+  assert.equal(read(press("mode 3 1 s:mul eq", d)), "9.109383714e-31");
+  assert.equal(press(N + "s:ac eq").nuclear, false);
+});
+
+test("the fraction key works before, during and after a number", () => {
+  cases([
+    ["frac 1 right 2 eq", "1⌟2"], ["frac 1 down 2 eq", "1⌟2"], ["frac 1 frac 2 eq", "1⌟2"], ["frac 12 down 5 up 3 eq", "24⌟3⌟5"],
+    ["5 add frac 1 right 2 eq", "5⌟1⌟2"], ["sqrt frac 1 right 4 eq", "0.5"], ["2 pow frac 1 right 2 eq", "1.414213562"],
+    ["7 eq frac 1 right 2 eq", "1⌟2"], ["frac 1 right 2 right add 1 eq", "1⌟1⌟2"],
+    ["s:sd 1 right 2 right 3 eq", "1⌟2⌟3"], ["1 s:sd 2 right 3 eq", "1⌟2⌟3"], ["7 eq s:sd 1 right 2 right 3 eq", "1⌟2⌟3"],
+    ["2.75 eq s:sd", "11⌟4"], ["frac 1 eq", "Syntax ERROR"],
+  ]);
+  assert.deepEqual(press("frac del").view().tokens, []);
+  assert.deepEqual(press("s:sd del del").view().tokens, []);
+  assert.deepEqual(press("frac 1 right del").view().tokens, ["1"]);
+  assert.deepEqual(press("4 add frac del").view().tokens, ["4", "+"]);
+});
+
+test("a tap puts the cursor in place, ready to insert", () => {
+  const tap = (keys: string, at: number, then: string) => { const c = press(keys); c.point(at); return press(then, c); };
+  assert.equal(read(tap("123", 1, "9 eq")), "1923");
+  assert.equal(read(tap("123", 2, "del eq")), "13");
+  assert.equal(read(tap("12 add 5 eq", 1, "0 eq")), "107");
+  assert.equal(read(tap("14 div 0 eq", 4, "7 eq")), "2");
+  assert.deepEqual(tap("123", 0, "del").view().tokens, ["1", "2", "3"]);
+  assert.equal(tap("12", 99, "3").view().tokens.length, 3);
+});
 
 test("written layout", () => {
   const drawn = (keys: string) => layout(press(keys).view().tokens);
@@ -222,7 +277,7 @@ test("menus say what is in use, and errors say where", () => {
 test("any input can be drawn, with a place for the cursor at every key", () => {
   let seed = 7;
   const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-  const ids = [...FUNCTION_KEYS, ...NUMBER_KEYS].map((key) => key.id).filter((id) => !["eq", "ac", "mode", "ans", "del", "shift", "9", "open"].includes(id));
+  const ids = [...FUNCTION_KEYS, ...NUMBER_KEYS].map((key) => key.id).filter((id) => !["eq", "ac", "mode", "ans", "del", "shift", "open"].includes(id));
   for (let n = 0; n < 4000; n++) {
     const c = new Calculator();
     for (let i = random(14); i >= 0; i--) {

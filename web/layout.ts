@@ -1,9 +1,9 @@
 /** Draws an input as it would be written by hand: stacked fractions, roots with a bar, raised powers. Input stays a plain list of keys, so this also works while it is half typed. */
-import { isDigit, isName, POSTFIX, PREFIX, textOf } from "./engine.ts";
+import { CONSTANTS, isDigit, isName, POSTFIX, PREFIX, symbolAt, textOf } from "./engine.ts";
 import type { Shown } from "./format.ts";
 
 /** What a character is, for its colour. */
-export type Kind = "number" | "operator" | "function" | "name" | "bracket" | "blank";
+export type Kind = "number" | "operator" | "function" | "name" | "constant" | "nuclear" | "bracket" | "blank";
 /** A character in the middle of its cell, or a line. `s` is the scale. */
 type Item = { x: number; y: number; s: number; kind: Kind } & ({ ch: string } | { line: string });
 export interface Mark { x: number; y: number; s: number }
@@ -58,7 +58,7 @@ function root(body: Box, index?: Box): Box {
   return join(left + body.w + 7.5, ...(small ? [[small, 0, d - 5.4 - small.down] as [Box, number, number]] : []), [sign, left, 0], [body, left + 6.2, 0]);
 }
 
-const kindOf = (t: string): Kind => (isDigit(t) || t === "E" || t === "dms" ? "number" : isName(t) ? "name" : t === "(" || t === ")" ? "bracket" : PREFIX.has(t) && t !== "neg" ? "function" : "operator");
+const kindOf = (t: string): Kind => (isDigit(t) || t === "E" || t === "dms" ? "number" : CONSTANTS[t] ? (CONSTANTS[t].nuclear ? "nuclear" : "constant") : isName(t) ? "name" : t === "(" || t === ")" ? "bracket" : PREFIX.has(t) && t !== "neg" ? "function" : "operator");
 const RAISED: Record<string, string> = { sq: "2", cu: "3", inv: "−1", ud: "d", ur: "r" };
 
 class Layout {
@@ -80,6 +80,11 @@ class Layout {
   token(as?: string): Box {
     const t = this.next!, inverse = /^a((?:sin|cos|tan)h?)$/.exec(t);
     if (inverse) return this.end(this.take(beside(raise(text(inverse[1]!, "function"), text("−1", "function")), text(" ", "function"))));
+    const constant = CONSTANTS[t];
+    if (constant) {
+      const kind = kindOf(t), base = text(symbolAt(this.t, this.i), kind), sub = scaled(text(constant.sub, kind), 0.6);
+      return this.end(this.take(constant.sub ? join(base.w + sub.w + 0.5, [base, 0, 0], [sub, base.w - 0.3, 3]) : base));
+    }
     return this.end(this.take(text(as ?? textOf(t), kindOf(t))));
   }
   /** Stands for a value still to be typed. */
@@ -122,7 +127,7 @@ class Layout {
   /** What a function applies to. */
   operand(): Box {
     if (PREFIX.has(this.next ?? "")) return this.prefix();
-    if (!this.starts()) return this.blank();
+    if (!this.starts() && this.next !== "frac") return this.blank();
     let out = this.fraction();
     while (isName(this.next)) out = beside(out, this.fraction());
     return out;
@@ -132,7 +137,8 @@ class Layout {
     const parts = [this.power()];
     while (this.next === "frac") {
       const before = parts.at(-1)!;
-      this.take(before, before.w);
+      // In an empty part, the cursor goes at the start of its box.
+      this.take(before, before.items.length === 1 && before.items[0]!.kind === "blank" ? 0 : before.w);
       parts.push(this.tight(() => this.power()));
     }
     if (parts.length === 1) return parts[0]!;

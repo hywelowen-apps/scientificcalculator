@@ -1,7 +1,7 @@
 import "./style.css";
 import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, type Key } from "./calculator.ts";
 import { layout, layoutResult, type Box, type Mark } from "./layout.ts";
-import type { ErrorKind } from "./engine.ts";
+import { CONSTANTS, type ErrorKind } from "./engine.ts";
 
 const STORE = "scientific-calculator";
 const calculator = new Calculator();
@@ -18,25 +18,47 @@ const KINDS: Record<string, string> = {
   shift: "shift", up: "move", down: "move", left: "move", right: "move", mode: "move", del: "danger", ac: "danger", eq: "equals", mul: "sign", div: "sign", add: "sign", sub: "sign",
 };
 const ICONS: Record<string, string> = {
+  sqrt: '<path d="M3 13.500l2.800-1.300L10 20 14 4.500h7"/>',
   frac: '<rect x="8.500" y="2.500" width="7" height="6" rx="1"/><path d="M5 12h14"/><rect x="8.500" y="15.500" width="7" height="6" rx="1"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
   del: '<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/>',
 };
+/** Real superscripts stay readable and keep every label on the same line. */
+const RAISED: Record<string, string> = { "⁻": "−", "¹": "1", "²": "2", "³": "3", "ˣ": "x", "ʸ": "y" };
 function button(key: Key, group: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.dataset.key = key.id;
   b.className = `${KINDS[key.id] ?? group}${key.shift ? " has-shift" : ""}`;
-  b.ariaLabel = (NAMES[key.id] ?? key.label) + (key.shift ? `, shift ${key.shift}` : "");
   for (const [name, label] of [["main", key.label], ["shifted", key.shift]] as const) {
     if (!label) continue;
     const s = document.createElement("span");
     s.className = name;
     if (name === "main" && ICONS[key.id]) s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[key.id]}</svg>`;
-    else s.textContent = label;
+    else write(s, label);
     b.append(s);
   }
   return b;
+}
+function write(el: Element, label: string): void {
+  el.replaceChildren(...[...label.matchAll(/_(.)|[⁻¹²³ˣʸ]+|[^_⁻¹²³ˣʸ]+/g)].map(([part, sub]) => {
+    const raised = part.replace(/./g, (c) => RAISED[c] ?? "");
+    if (!sub && !raised) return part;
+    const small = document.createElement(sub ? "sub" : "sup");
+    small.textContent = sub ?? raised;
+    return small;
+  }));
+}
+/** Writes the SHIFT labels, which change with the units of the constants. */
+let labelled: boolean | undefined;
+function labelKeys(): void {
+  if (labelled === calculator.nuclear) return;
+  labelled = calculator.nuclear;
+  for (const key of [...FUNCTION_KEYS, ...NUMBER_KEYS]) {
+    const b = document.querySelector(`:is(#functions, #numbers) [data-key="${key.id}"]`)!, shifted = calculator.shifted(key);
+    b.ariaLabel = (NAMES[key.id] ?? key.label) + (shifted ? `, shift ${CONSTANTS[shifted.does]?.name ?? shifted.label}` : "");
+    if (shifted) write(b.querySelector(".shifted")!, shifted.label);
+  }
 }
 $("functions").append(...FUNCTION_KEYS.map((key) => button(key, "function")));
 $("numbers").append(...NUMBER_KEYS.map((key) => button(key, "number")));
@@ -71,6 +93,7 @@ function place(svg: Element, b: Box, extra: string, unit: number, right: boolean
 
 let scroll = 0;
 function draw(): void {
+  labelKeys();
   const view = calculator.view(), { menu, error, on } = view;
   $("menu").hidden = !menu;
   if (menu) {
@@ -103,10 +126,16 @@ function draw(): void {
   const input = layout(view.tokens), unit = $("screen").clientWidth / 125;
   let extra = "", follow: Mark | undefined;
   if (view.cursor) {
-    const m = follow = input.marks.get(view.cursor.at)!, { style } = view.cursor;
-    // A block shows that the next key replaces what is there.
-    const replaces = style === "over" && view.cursor.at < view.tokens.length;
-    extra = `<rect class="cursor ${replaces ? "block" : style}" x="${m.x - (replaces ? 0 : 0.35)}" y="${m.y - 5 * m.s}" width="${replaces ? 6 * m.s : 0.8}" height="${10 * m.s}"/>`;
+    const m = follow = input.marks.get(view.cursor.at)!;
+    extra = `<rect class="cursor${view.cursor.full ? " full" : ""}" x="${m.x - 0.35}" y="${m.y - 5 * m.s}" width=".8" height="${10 * m.s}"/>`;
+    // Says what the constant just before the cursor is, and its unit.
+    const constant = CONSTANTS[view.tokens[view.cursor.at - 1] ?? ""];
+    if (constant) {
+      const s = document.createElement("span");
+      s.className = constant.nuclear ? "about nuclear" : "about";
+      s.textContent = `${constant.name}, ${constant.unit}`;
+      $("status").append(s);
+    }
   } else if (error) extra = squiggle(follow = input.marks.get(view.errorAt!)!);
   place($("expression"), input, extra, unit, false, follow);
   if (view.result) place($("result"), layoutResult(view.result), "", unit * 1.7, true);
@@ -129,6 +158,29 @@ function press(id: string): void {
   announce();
   try { localStorage.setItem(STORE, calculator.save()); } catch { /* Storage is blocked. */ }
 }
+/** Moves the cursor to the nearest place to a tap on the expression. */
+function pointAt(e: PointerEvent): void {
+  const svg = $("expression"), area = svg.getBoundingClientRect(), [left, top, width, height] = (svg.getAttribute("viewBox") ?? "0 0 0 0").split(" ").map(Number) as [number, number, number, number];
+  const x = left + ((e.clientX - area.x) / area.width) * width, y = top + ((e.clientY - area.y) / area.height) * height;
+  let best = -1, nearest = Infinity;
+  for (const [i, m] of layout(calculator.view().tokens).marks) {
+    const away = Math.hypot(x - m.x, y - m.y);
+    if (away < nearest) [best, nearest] = [i, away];
+  }
+  const { cursor } = calculator.view();
+  if (best < 0 || cursor?.at === best) return;
+  calculator.point(best);
+  navigator.vibrate?.(5);
+  draw();
+}
+$("expression").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  ($("expression") as Element).setPointerCapture(e.pointerId);
+  pointAt(e);
+});
+// Dragging moves the cursor along, and scrolls a long expression at its edges.
+$("expression").addEventListener("pointermove", (e) => { if (e.buttons & 1) pointAt(e); });
+
 const idOf = (e: Event) => (e.target as Element).closest<HTMLElement>("button")?.dataset.key;
 const body = $("calculator");
 body.addEventListener("pointerdown", (e) => {

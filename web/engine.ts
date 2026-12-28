@@ -13,22 +13,62 @@ export class CalcError extends Error {
   constructor(kind: ErrorKind, at: number) { super(`${kind} ERROR`); this.kind = kind; this.at = at; }
 }
 
+const C = 299792458, H = 6.62607015e-34, HBAR = H / (2 * Math.PI), KB = 1.380649e-23, NA = 6.02214076e23;
+/** One MeV in joules. */
+const MEV = 1.602176634e-13;
+/** CODATA 2022 values, from https://physics.nist.gov/constants. The tokens start with # to keep them apart from other letters.
+ * The first set is in SI units. The second is in MeV and fm, with masses as rest energies, and has its own tokens so that old calculations keep their meaning. */
+export const CONSTANTS: Record<string, { symbol: string; sub: string; value: number; name: string; unit: string; nuclear?: true }> = {
+  "#c": { symbol: "c", sub: "", value: C, name: "speed of light", unit: "m/s" },
+  "#h": { symbol: "h", sub: "", value: H, name: "Planck constant", unit: "J s" },
+  "#hbar": { symbol: "ħ", sub: "", value: HBAR, name: "reduced Planck constant", unit: "J s" },
+  "#qe": { symbol: "q", sub: "e", value: 1.602176634e-19, name: "elementary charge", unit: "C" },
+  "#kB": { symbol: "k", sub: "B", value: KB, name: "Boltzmann constant", unit: "J/K" },
+  "#NA": { symbol: "N", sub: "A", value: NA, name: "Avogadro constant", unit: "per mol" },
+  "#G": { symbol: "G", sub: "", value: 6.67430e-11, name: "gravitational constant", unit: "m³/(kg s²)" },
+  "#eps0": { symbol: "ε", sub: "0", value: 8.8541878188e-12, name: "permittivity of free space", unit: "F/m" },
+  "#mu0": { symbol: "μ", sub: "0", value: 1.25663706127e-6, name: "permeability of free space", unit: "N/A²" },
+  "#me": { symbol: "m", sub: "e", value: 9.1093837139e-31, name: "electron mass", unit: "kg" },
+  "#mp": { symbol: "m", sub: "p", value: 1.67262192595e-27, name: "proton mass", unit: "kg" },
+  "#mn": { symbol: "m", sub: "n", value: 1.67492750056e-27, name: "neutron mass", unit: "kg" },
+  "#u": { symbol: "u", sub: "", value: 1.66053906892e-27, name: "atomic mass unit", unit: "kg" },
+
+  "#MeV.hbarc": { symbol: "ħc", sub: "", value: HBAR * C / MEV * 1e15, name: "ħ × speed of light", unit: "MeV fm", nuclear: true },
+  "#MeV.h": { symbol: "h", sub: "", value: H / MEV, name: "Planck constant", unit: "MeV s", nuclear: true },
+  "#MeV.hbar": { symbol: "ħ", sub: "", value: HBAR / MEV, name: "reduced Planck constant", unit: "MeV s", nuclear: true },
+  "#MeV.alpha": { symbol: "α", sub: "", value: 7.2973525643e-3, name: "fine-structure constant", unit: "no unit", nuclear: true },
+  "#MeV.kB": { symbol: "k", sub: "B", value: KB / MEV, name: "Boltzmann constant", unit: "MeV/K", nuclear: true },
+  "#MeV.NA": { symbol: "N", sub: "A", value: NA, name: "Avogadro constant", unit: "per mol", nuclear: true },
+  "#MeV.md": { symbol: "m", sub: "d", value: 1875.61294500, name: "deuteron mass", unit: "MeV/c²", nuclear: true },
+  "#MeV.ma": { symbol: "m", sub: "α", value: 3727.3794118, name: "alpha particle mass", unit: "MeV/c²", nuclear: true },
+  "#MeV.muN": { symbol: "μ", sub: "N", value: 3.15245125417e-14, name: "nuclear magneton", unit: "MeV/T", nuclear: true },
+  "#MeV.me": { symbol: "m", sub: "e", value: 0.51099895069, name: "electron mass", unit: "MeV/c²", nuclear: true },
+  "#MeV.mp": { symbol: "m", sub: "p", value: 938.27208943, name: "proton mass", unit: "MeV/c²", nuclear: true },
+  "#MeV.mn": { symbol: "m", sub: "n", value: 939.56542194, name: "neutron mass", unit: "MeV/c²", nuclear: true },
+  "#MeV.u": { symbol: "u", sub: "", value: 931.49410372, name: "atomic mass unit", unit: "MeV/c²", nuclear: true },
+};
+
 /** One token is one key press, and is read out as this text. */
 export const TEXT: Record<string, string> = {
   "*": "×", "/": "÷", "-": "−", neg: "-", E: "×10^", frac: "/", sq: "²", cu: "³", inv: "⁻¹", xrt: "ˣ√", sqrt: "√", cbrt: "³√",
   log: "log ", ln: "ln ", abs: "abs ", pow10: "10^", exp: "e^", sin: "sin ", cos: "cos ", tan: "tan ",
   asin: "sin⁻¹ ", acos: "cos⁻¹ ", atan: "tan⁻¹ ", sinh: "sinh ", cosh: "cosh ", tanh: "tanh ",
-  asinh: "sinh⁻¹ ", acosh: "cosh⁻¹ ", atanh: "tanh⁻¹ ", npr: "P", ncr: "C", pi: "π", ce: "e",
+  asinh: "sinh⁻¹ ", acosh: "cosh⁻¹ ", atanh: "tanh⁻¹ ", pi: "π", ce: "e",
   dms: "°", ud: "ᵈ", ur: "ʳ",
 };
-export const textOf = (t: string) => TEXT[t] ?? t;
+export const textOf = (t: string) => { const c = CONSTANTS[t]; return c ? c.symbol + c.sub : TEXT[t] ?? t; };
+/** ħc is one constant, so a power applies to all of it and it needs brackets: (ħc)². */
+export const symbolAt = (tokens: readonly string[], i: number) => {
+  const s = CONSTANTS[tokens[i]!]?.symbol ?? "", next = tokens[i + 1] ?? "";
+  return s.length > 1 && (POSTFIX.has(next) || next === "^") ? `(${s})` : s;
+};
 /** False for keys that no longer exist, which an old history can contain. */
-export const isToken = (t: unknown) => typeof t === "string" && (Object.hasOwn(TEXT, t) || /^[0-9.+^!()%]$/.test(t));
+export const isToken = (t: unknown) => typeof t === "string" && (Object.hasOwn(TEXT, t) || Object.hasOwn(CONSTANTS, t) || /^[0-9.+^!()%]$/.test(t));
 
 export const PREFIX: ReadonlySet<string> = new Set(["neg", "abs", "sqrt", "cbrt", "log", "ln", "pow10", "exp", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"]);
 export const POSTFIX: ReadonlySet<string> = new Set(["sq", "cu", "inv", "!", "ud", "ur"]);
 export const isDigit = (t: string | undefined) => t !== undefined && /^[0-9.]$/.test(t);
-export const isName = (t: string | undefined) => t === "pi" || t === "ce" || t === "Ans";
+export const isName = (t: string | undefined) => t === "pi" || t === "ce" || t === "Ans" || (t !== undefined && Object.hasOwn(CONSTANTS, t));
 
 const gcd = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
 /** Rounds away binary noise, so that 0.1 + 0.2 is 0.3. Values with no short decimal, such as √2, keep every digit. */
@@ -38,9 +78,11 @@ function tidy(x: number): number {
   return /\.\d{0,11}0{3,}$/.test(m) ? Number(`${m}e${e}`) : x;
 }
 
+/** Wide enough for formulas such as k⁴/h³, whose steps go below 1e-99. */
+const LARGEST = 1e300, SMALLEST = 1e-300;
 export function num(v: number): Value {
-  if (Number.isNaN(v) || Math.abs(v) >= 1e100) throw new CalcError("Math", -1);
-  v = Math.abs(v) < 1e-99 ? 0 : tidy(v);
+  if (Number.isNaN(v) || Math.abs(v) >= LARGEST) throw new CalcError("Math", -1);
+  v = Math.abs(v) < SMALLEST ? 0 : tidy(v);
   return Number.isInteger(v) && Math.abs(v) < 1e10 ? { v, f: [v, 1] } : { v };
 }
 export function fraction(n: number, d: number): Value {
@@ -96,17 +138,6 @@ function power(x: number, y: number): number {
     return -Math.pow(-x, y);
   }
   return Math.pow(x, y);
-}
-function choose(n: number, r: number, ordered: boolean): number {
-  if (!Number.isInteger(n) || !Number.isInteger(r) || r < 0 || r > n || n >= 1e10) throw new CalcError("Math", -1);
-  const terms = ordered ? r : Math.min(r, n - r);
-  let out = 1;
-  for (let i = 1; i <= terms; i++) {
-    out *= n - terms + i;
-    if (!ordered) out /= i;
-    if (out >= 1e100) throw new CalcError("Math", -1);
-  }
-  return out;
 }
 
 function applyPrefix(name: string, a: Value, unit: Unit): Value {
@@ -189,15 +220,7 @@ class Parser {
   }
 
   sum(): Value { return this.binary(() => this.product(), { "+": add, "-": (a, b) => add(a, b, -1) }); }
-  product(): Value { return this.binary(() => this.permutation(), { "*": mul, "/": div }); }
-  permutation(): Value {
-    let a = this.beforeFunction();
-    while (this.next === "npr" || this.next === "ncr") {
-      const ordered = this.next === "npr", at = this.i++, b = this.beforeFunction(), left = a;
-      a = this.at(at, () => num(choose(left.v, b.v, ordered)));
-    }
-    return a;
-  }
+  product(): Value { return this.binary(() => this.beforeFunction(), { "*": mul, "/": div }); }
   /** 2√3 and 2(3+4) */
   beforeFunction(): Value {
     let a = this.prefix();
@@ -274,7 +297,8 @@ class Parser {
     this.i++;
     if (t === "pi") return { v: Math.PI };
     if (t === "ce") return { v: Math.E };
-    return this.c.ans;
+    if (t === "Ans") return this.c.ans;
+    return num(CONSTANTS[t]!.value);
   }
   /** Closing brackets can be left out at the end. */
   close() { if (this.next === ")") this.i++; else if (this.next !== undefined) this.syntax(); }
@@ -305,7 +329,7 @@ class Parser {
       if (this.t[this.i] === "neg" || this.t[this.i] === "-") { s += "-"; this.i++; } else if (this.t[this.i] === "+") this.i++;
       const digits = this.i;
       while (isDigit(this.t[this.i]) && this.t[this.i] !== ".") s += this.t[this.i++];
-      if (this.i === digits || this.i - digits > 2) this.syntax();
+      if (this.i === digits || this.i - digits > 3) this.syntax();
     }
     return this.at(start, () => num(s === "." ? 0 : Number(s)));
   }

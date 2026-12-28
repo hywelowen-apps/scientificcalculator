@@ -1,6 +1,6 @@
 # Scientific calculator
 
-A scientific calculator web app. You key in an expression in the order you would write it, and it is drawn that way too, with stacked fractions, roots and raised powers. It runs entirely in the browser, works offline and can be installed on a phone. It is live at https://calculator.hywelowen.org, on Cloudflare Workers, as static files with no server code.
+A scientific calculator web app. You key in an expression in the order you would write it, and it is drawn that way too, with stacked fractions, roots and raised powers. It runs entirely in the browser, works offline and can be installed on a phone. It is live at https://scicalculator.hywelowen.org, on Cloudflare Workers, as static files with no server code.
 
 - `web/engine.ts`: parses and works out expressions. `web/format.ts`: how results are shown.
 - `web/calculator.ts`: the key layout and what each key does. It doesn't touch the page, so the tests press keys directly.
@@ -19,16 +19,33 @@ For a minute or so after the first deployment, some files gave error 1104 while 
 1. Functions typed after a value: x², x³, x⁻¹, x!, ° ′ ″
 2. Powers and roots: xʸ, ˣ√
 3. Fractions
-4. Multiplication with no sign before π, e or Ans: `2π`
+4. Multiplication with no sign before π, e, Ans or a constant: `2π`
 5. Functions typed before a value, and (−): √, log, sin, Abs
 6. Multiplication with no sign before a function or bracket: `2√3`, `2(1+2)`
-7. nPr, nCr
-8. × ÷
-9. + −
+7. × ÷
+8. + −
 
 Functions typed before a value are worked out from right to left, and everything else from left to right. So `1÷2π` is 1÷(2π), `(−)2²` is −4, `6÷2(1+2)` is 1 and `2^3^2` is 64. The screen shows what a root, power or fraction applies to.
 
+Tap the expression to put the cursor there. The fraction key can be pressed before or after the top number, and SHIFT `a b/c` starts a mixed fraction. The arrows, or another press of the fraction key, move to the next part.
+
 `%` works out the calculation at once: `1500×12%` is 180, and pressing + or − next adds or takes off that percentage. Brackets still open at the end can be left out.
+
+## Constants
+
+SHIFT and a number or operator key gives a physical constant in SI units, from [CODATA 2022](https://physics.nist.gov/constants): c, h, ħ, qₑ (the elementary charge, so that e can be Euler's number), k_B, N_A, G, ε₀, μ₀, mₑ, mₚ, mₙ and u.
+
+MODE 3 switches these keys to nuclear units, MeV and fm. Masses are rest energies, so mₑ is 0.511 and needs no c².
+
+| Key | SI | Nuclear | | Key | SI | Nuclear |
+|---|---|---|---|---|---|---|
+| 7 | c | ħc | | 1 | G | m_d, deuteron mass |
+| 8 | h | h | | 2 | ε₀ | m_α, alpha particle mass |
+| 9 | ħ | ħ | | 3 | μ₀ | μ_N, nuclear magneton |
+| 4 | qₑ | α, fine-structure constant | | × ÷ + | mₑ mₚ mₙ | mₑ mₚ mₙ |
+| 5 6 | k_B N_A | k_B N_A | | − | u | u |
+
+Results can go from 1e-300 to 1e300, because steps in formulas such as k⁴/h³ are very small.
 
 Not included: memories (Ans holds the last answer), solving, integration, statistics, tables, equations, complex numbers, number bases, matrices and vectors.
 
