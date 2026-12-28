@@ -47,17 +47,24 @@ header { display: none; }
 #spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 #screen { grid-row: 2; position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) minmax(0, .72fr); padding: 10px 14px 8px; margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-#status { display: flex; gap: 6px; height: 20px; align-items: center; font: 500 11px/1 system-ui, sans-serif; color: var(--dim); }
-#status span { padding: 3px 6px; border-radius: 4px; background: var(--tint); }
-#status [data-on=SHIFT] { color: var(--on-amber); background: var(--amber); }
-#status :is([data-on="▲"], [data-on="▼"]) { padding: 3px 0; background: none; font-size: 9px; }
-#status .about { color: var(--constant); background: none; } #status .nuclear, #status [data-on=MeV] { color: var(--nuclear); }
+#status, #flags { display: flex; gap: 6px; align-items: center; font: 500 11px/1 system-ui, sans-serif; color: var(--dim); }
+#status { height: 24px; }
+#flags span { padding: 3px 6px; border-radius: 4px; background: var(--tint); }
+#flags [data-on=SHIFT] { color: var(--on-amber); background: var(--amber); }
+#flags :is([data-on="▲"], [data-on="▼"]) { padding: 3px 0; background: none; font-size: 9px; }
+/* Tapping one of these changes it. The area that can be tapped is larger than it looks. */
+#status button { height: 24px; padding: 0 9px; font: inherit; font-size: 12px; color: var(--dim); background: var(--tint); border: 1px solid var(--line); border-radius: 6px; }
+#status button::after { content: ""; position: absolute; inset: -11px -3px -7px; }
+#status button:is(:hover, :active) { color: var(--strong); }
+#status [data-on=Sci] { color: var(--constant); } #status [data-on=MeV] { color: var(--nuclear); }
+#about { grid-area: 3 / 1; align-self: end; font-size: 13px; line-height: 1.4; color: var(--constant); } #about.nuclear { color: var(--nuclear); }
+#about:empty { display: none; }
 #screen svg { display: block; width: 100%; height: 100%; min-height: 0; }
 #screen text { font-family: var(--mono); text-anchor: middle; fill: currentColor; font-variant-ligatures: none; }
 #screen path { fill: none; stroke: currentColor; stroke-width: .75; stroke-linecap: round; stroke-linejoin: round; }
-#expression { grid-row: 2; cursor: text; touch-action: none; }
+#expression { grid-area: 2 / 1; cursor: text; touch-action: none; }
 #expression .number { color: var(--digit); } #expression .operator { color: var(--operator); } #expression .function { color: var(--function); } #expression .name { color: var(--name); } #expression .constant { color: var(--constant); } #expression .nuclear { color: var(--nuclear); } #expression .bracket { color: var(--bracket); } #expression .blank { color: var(--blank); stroke-dasharray: 1.4 1.2; }
-#result { grid-row: 3; color: var(--strong); }
+#result { grid-area: 3 / 1; color: var(--strong); }
 [data-state=edit] #result { color: var(--blank); }
 #screen .squiggle { stroke: var(--error); stroke-width: .7; }
 .cursor { fill: var(--cursor); animation: blink 1.06s step-end infinite; }
@@ -66,7 +73,7 @@ header { display: none; }
 #screen[data-more~=left] #expression { mask: linear-gradient(90deg, #0000, #000 28px); }
 #screen[data-more~=right] #expression { mask: linear-gradient(-90deg, #0000, #000 28px); }
 #screen[data-more~=left][data-more~=right] #expression { mask: linear-gradient(90deg, #0000, #000 28px calc(100% - 28px), #0000); }
-#problem { grid-row: 3; align-self: end; font-size: 13px; line-height: 1.4; color: var(--red); }
+#problem { grid-area: 3 / 1; align-self: end; font-size: 13px; line-height: 1.4; color: var(--red); }
 #problem:empty { display: none; }
 [data-state=error] #result { display: none; }
 
@@ -138,6 +145,7 @@ button:focus-visible { outline: 2px solid var(--constant); outline-offset: 1px; 
   #screen { grid-area: 1 / 1 / 2 / 3; padding: 6px 12px; }
   #functions { grid-area: 2 / 1; } #numbers { grid-area: 2 / 2; }
   #functions, #numbers { gap: 4px; }
+  #status, #status button { height: 20px; } #status button::after { inset: -7px -3px -5px; }
   #menu:not(.digits) { grid-template-columns: 1fr 1fr; } #menu:not(.schemes) h2 { grid-column: 1 / -1; } #menu:not(.digits) button { min-height: 28px; } #menu { padding: 4px 8px; } #menu h2 { padding: 2px 8px 4px; }
   button { font-size: min(2.5cqw, 5cqh); } button.number, button.sign, button.danger, button.equals { font-size: min(3.2cqw, 6.2cqh); }
   button.shift { font-size: min(2.1cqw, 4.2cqh); } .number:is([data-key=ans], [data-key=exp]) { font-size: min(2.6cqw, 5cqh); } button svg { height: 6.5cqh; }

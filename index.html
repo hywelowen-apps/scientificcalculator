@@ -21,10 +21,16 @@
 <main id="calculator">
   <header><h1>Scientific Calculator</h1></header>
   <section id="screen">
-    <div id="status" aria-hidden="true"></div>
+    <div id="status">
+      <button type="button" data-setting="unit"></button>
+      <button type="button" data-setting="constants"></button>
+      <button type="button" data-setting="notation"></button>
+      <span id="flags" aria-hidden="true"></span>
+    </div>
     <svg id="expression" aria-hidden="true"></svg>
     <svg id="result" aria-hidden="true"></svg>
     <p id="problem" aria-hidden="true"></p>
+    <p id="about" aria-hidden="true"></p>
     <div id="menu" role="group" hidden></div>
   </section>
   <p id="spoken" role="status"></p>

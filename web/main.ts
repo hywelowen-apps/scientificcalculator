@@ -1,5 +1,5 @@
 import "./style.css";
-import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, SCHEMES, type Key, type Scheme } from "./calculator.ts";
+import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, SCHEMES, type Key, type Scheme, type Setting } from "./calculator.ts";
 import { layout, layoutResult, type Box, type Mark } from "./layout.ts";
 import { CONSTANTS, type ErrorKind } from "./engine.ts";
 
@@ -103,6 +103,9 @@ function colour(): void {
 }
 light.addEventListener("change", () => draw());
 
+const SETTINGS: Record<Setting, string> = { unit: "Angle unit", constants: "Constants", notation: "Number format" };
+const say = (text: string) => ({ Deg: "degrees", Rad: "radians", Sci: "scientific, SI units", MeV: "nuclear, MeV" })[text] ?? text.replace("Fix", "decimal places").replace("Sig", "significant digits").replace("Norm", "normal");
+
 let scroll = 0;
 function draw(): void {
   labelKeys();
@@ -134,7 +137,13 @@ function draw(): void {
   }
   $("screen").dataset.state = menu ? "menu" : error ? "error" : view.result && !view.cursor ? "result" : "edit";
   $("problem").textContent = error ? PROBLEMS[error] : "";
-  $("status").replaceChildren(...on.map((label) => {
+  for (const [setting, text] of Object.entries(view.settings) as [Setting, string][]) {
+    const b = document.querySelector<HTMLElement>(`[data-setting=${setting}]`)!;
+    b.textContent = text;
+    b.dataset.on = text;
+    b.ariaLabel = `${SETTINGS[setting]}: ${say(text)}`;
+  }
+  $("flags").replaceChildren(...on.map((label) => {
     const s = document.createElement("span");
     s.textContent = label;
     s.dataset.on = label;
@@ -143,6 +152,7 @@ function draw(): void {
   document.body.dataset.held = on.includes("SHIFT") ? "shift" : "";
   for (const id of ["shift", "hyp"]) document.querySelector(`#functions [data-key=${id}]`)!.classList.toggle("held", on.includes(id === "hyp" ? id : id.toUpperCase()));
 
+  $("about").textContent = "";
   const input = layout(view.tokens), unit = $("screen").clientWidth / 125;
   let extra = "", follow: Mark | undefined;
   if (view.cursor) {
@@ -151,10 +161,8 @@ function draw(): void {
     // Says what the constant just before the cursor is, and its unit.
     const constant = CONSTANTS[view.tokens[view.cursor.at - 1] ?? ""];
     if (constant) {
-      const s = document.createElement("span");
-      s.className = constant.nuclear ? "about nuclear" : "about";
-      s.textContent = `${constant.name}, ${constant.unit}`;
-      $("status").append(s);
+      $("about").className = constant.nuclear ? "nuclear" : "";
+      $("about").textContent = `${constant.name}, ${constant.unit}`;
     }
   } else if (error) extra = squiggle(follow = input.marks.get(view.errorAt!)!);
   place($("expression"), input, extra, unit, false, follow);
@@ -172,11 +180,19 @@ function announce(): void {
   }
 }
 
+function save(): void { try { localStorage.setItem(STORE, calculator.save()); } catch { /* Storage is blocked. */ } }
 function press(id: string): void {
   calculator.press(id);
   draw();
   announce();
-  try { localStorage.setItem(STORE, calculator.save()); } catch { /* Storage is blocked. */ }
+  save();
+}
+function change(setting: Setting): void {
+  calculator.tap(setting);
+  draw();
+  if (calculator.view().menu) announce();
+  else $("spoken").textContent = say(calculator.view().settings[setting]);
+  save();
 }
 /** Moves the cursor to the nearest place to a tap on the expression. */
 function pointAt(e: PointerEvent): void {
@@ -202,17 +218,18 @@ $("expression").addEventListener("pointerdown", (e) => {
 $("expression").addEventListener("pointermove", (e) => { if (e.buttons & 1) pointAt(e); });
 
 const idOf = (e: Event) => (e.target as Element).closest<HTMLElement>("button")?.dataset.key;
+const settingOf = (e: Event) => (e.target as Element).closest<HTMLElement>("[data-setting]")?.dataset.setting as Setting | undefined;
 const body = $("calculator");
 body.addEventListener("pointerdown", (e) => {
-  const id = idOf(e);
-  if (!id || e.button !== 0) return;
+  const id = idOf(e), setting = settingOf(e);
+  if ((!id && !setting) || e.button !== 0) return;
   navigator.vibrate?.(8);
-  press(id);
+  if (id) press(id); else change(setting!);
 });
 // Keeps a clicked key from taking the focus, which would make Enter press it again instead of =.
 body.addEventListener("mousedown", (e) => e.preventDefault());
 // Screen readers and the keyboard click without a pointer.
-body.addEventListener("click", (e) => { const id = idOf(e); if (id && e.detail === 0) press(id); });
+body.addEventListener("click", (e) => { const id = idOf(e), setting = settingOf(e); if (e.detail !== 0) return; if (id) press(id); else if (setting) change(setting); });
 body.addEventListener("contextmenu", (e) => e.preventDefault());
 
 const TYPED: Record<string, string> = {

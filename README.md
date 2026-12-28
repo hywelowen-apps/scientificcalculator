@@ -43,6 +43,10 @@ A fraction to a whole power stays a fraction. A negative number can have a fract
 
 `%` works out the calculation at once: `1500×12%` is 180, and pressing + or − next adds or takes off that percentage. Brackets still open at the end can be left out.
 
+## Settings
+
+The top of the screen shows the angle unit (Deg or Rad), the units of the constants (Sci for SI, or MeV) and the number format (Norm 1 or 2, Fix with its decimal places, or Sig with its significant digits). Tap one to change it, or use MODE.
+
 ## Colours
 
 MODE 4 chooses a scheme: automatic (light or dark, as the device is), dark, light, black, ocean or sepia. They are at the top of `web/style.css`.

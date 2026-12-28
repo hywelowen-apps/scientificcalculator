@@ -323,3 +323,28 @@ test("text stands out in every colour scheme", () => {
     }
   }
 });
+
+test("the settings at the top of the screen can be tapped", () => {
+  const c = press("sin 30 eq"), said = () => Object.values(c.view().settings).join(" ");
+  assert.equal(said(), "Deg Sci Norm 1");
+  c.tap("unit"); c.tap("constants");
+  assert.equal(said(), "Rad MeV Norm 1");
+  assert.equal(read(press("ac sin open s:exp div 2 eq", c)), "1");
+  c.tap("unit"); c.tap("constants");
+  assert.equal(said(), "Deg Sci Norm 1");
+  // The number format opens its menu, and changes the answer that is showing.
+  press("ac 2 div 3 eq", c).tap("notation");
+  assert.equal(c.view().menu!.current, "3");
+  c.tap("unit");
+  assert.equal(c.unit, "Deg", "nothing changes behind a menu");
+  assert.deepEqual([read(press("1 3", c)), said()], ["0.667", "Deg Sci Fix 3"]);
+  c.tap("notation"); press("2 0", c);
+  assert.equal(said(), "Deg Sci Sig 10");
+  c.tap("notation"); press("3 2", c);
+  assert.equal(said(), "Deg Sci Norm 2");
+  // They also work while something is being typed, or an error is showing.
+  press("ac 1 div 0 eq", c).tap("unit");
+  assert.deepEqual([read(c), c.unit], ["Math ERROR", "Rad"]);
+  press("ac 12", c).tap("constants");
+  assert.equal(press("3", c).view().line.join(""), "123");
+});

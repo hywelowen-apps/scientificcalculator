@@ -44,7 +44,7 @@ type MenuLook = "pairs" | "digits" | "schemes";
 const MENUS: Record<Menu, { title: string; options: [string, string][]; look?: MenuLook }> = {
   angle: { title: "Mode", options: [["1", "Degrees"], ["2", "Radians"], ["3", "Constants…"], ["4", "Colours…"], ["mode", "Number format…"]], look: "pairs" },
   colours: { title: "Colours", options: [["ac", "Done"], ["1", "Automatic"], ["2", "Dark"], ["3", "Light"], ["4", "Black"], ["5", "Ocean"], ["6", "Sepia"]], look: "schemes" },
-  constants: { title: "Units of the constants", options: [["1", "SI (kg, m, s, J)"], ["2", "Nuclear (MeV, fm)"], ["mode", "Back"]] },
+  constants: { title: "Units of the constants", options: [["1", "Scientific (SI: kg, m, s, J)"], ["2", "Nuclear (MeV, fm)"], ["mode", "Back"]] },
   notation: { title: "Number format", options: [["1", "Fixed decimal places…"], ["2", "Significant digits…"], ["3", "Normal…"], ["mode", "Close"]] },
   fix: { title: "Decimal places", look: "digits", options: [..."0123456789"].map((d) => [d, ""]) },
   sci: { title: "Significant digits (0 for 10)", look: "digits", options: [..."0123456789"].map((d) => [d, ""]) },
@@ -57,6 +57,9 @@ interface Entry { tokens: string[]; value: Value }
 interface Saved { unit: Unit; nuclear?: boolean; scheme?: Scheme; notation: Notation; ans: Value; history: Entry[] }
 type Look = { as: "auto" | "decimal" | "mixed" | "improper" | "dms" } | { as: "eng"; offset: number };
 
+/** The settings that can be changed by tapping them on the screen. */
+export type Setting = "unit" | "constants" | "notation";
+
 export interface View {
   /** What has been typed, as keys and as text. */
   tokens: string[];
@@ -67,6 +70,8 @@ export interface View {
   result?: Shown;
   error?: ErrorKind;
   errorAt?: number;
+  /** What the three settings at the top of the screen say. */
+  settings: Record<Setting, string>;
   on: string[];
 }
 
@@ -189,6 +194,14 @@ export class Calculator {
     this.edit(this.tokens, Math.max(0, Math.min(at, this.tokens.length)));
   }
 
+  /** Changes a setting that has been tapped. With only two choices it switches; the number format opens its menu. */
+  tap(setting: Setting): void {
+    if (this.menu) return;
+    if (setting === "unit") this.unit = this.unit === "Deg" ? "Rad" : "Deg";
+    else if (setting === "constants") this.nuclear = !this.nuclear;
+    else this.menu = "notation";
+  }
+
   private edit(tokens: string[], cursor: number): void {
     this.state = "edit";
     this.tokens = [...tokens];
@@ -289,19 +302,19 @@ export class Calculator {
   }
 
   view(): View {
-    const on: string[] = [this.unit];
-    if (this.nuclear) on.push("MeV");
+    const { kind, n } = this.notation, on: string[] = [];
+    // "Sig" rather than "Sci", which is what the constants say.
+    const settings = { unit: this.unit, constants: this.nuclear ? "MeV" : "Sci", notation: kind === "Sci" ? `Sig ${n || 10}` : `${kind} ${n}` };
     if (this.held === "shift") on.push("SHIFT");
     if (this.hyp) on.push("hyp");
-    if (this.notation.kind !== "Norm") on.push(`${this.notation.kind} ${this.notation.n}`);
     const tokens = [...this.tokens], line = tokens.map((t, i) => { const c = CONSTANTS[t]; return c ? symbolAt(tokens, i) + c.sub : textOf(t); });
-    if (this.menu) return { tokens, line, menu: { ...MENUS[this.menu], ...this.current(this.menu) }, on };
-    if (this.state === "error") return { tokens, line, error: this.error!.kind, errorAt: Math.min(this.error!.at, tokens.length), on };
+    if (this.menu) return { tokens, line, menu: { ...MENUS[this.menu], ...this.current(this.menu) }, settings, on };
+    if (this.state === "error") return { tokens, line, error: this.error!.kind, errorAt: Math.min(this.error!.at, tokens.length), settings, on };
     if (this.replay > 0 && this.history.length) on.push("▲");
     if (this.replay < this.history.length - 1) on.push("▼");
-    if (this.state === "result") return { tokens, line, result: this.shown(), on };
+    if (this.state === "result") return { tokens, line, result: this.shown(), settings, on };
     const full = this.tokens.length >= MAX_STEPS - 7;
-    return { tokens, line, cursor: { at: this.cursor, full }, result: this.tokens.length ? undefined : { main: "0" }, on };
+    return { tokens, line, cursor: { at: this.cursor, full }, result: this.tokens.length ? undefined : { main: "0" }, settings, on };
   }
   private current(menu: Menu): { current?: string } {
     const { kind, n } = this.notation;
