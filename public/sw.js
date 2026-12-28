@@ -1,6 +1,6 @@
 // Keeps the app working offline. The page is fetched fresh when there is a connection; its other files have a hash in their names or rarely change.
 // Change the number when an icon or the manifest changes.
-const CACHE = "calculator-2";
+const CACHE = "calculator-3";
 // Some servers send "Vary: Origin", which would stop scripts and styles matching their saved copies.
 const ANY = { ignoreVary: true };
 const EXTRAS = ["/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];

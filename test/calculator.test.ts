@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, PAD_KEYS, TOP_KEYS } from "../web/calculator.ts";
-import { hasGlyph } from "../web/glyphs.ts";
+import { Calculator, FUNCTION_KEYS, NUMBER_KEYS } from "../web/calculator.ts";
 import { layout } from "../web/layout.ts";
 
-const ALL_KEYS = [...TOP_KEYS, ...PAD_KEYS, ...FUNCTION_KEYS, ...NUMBER_KEYS];
 
-/** Presses keys by id, separated by spaces. Runs of digits can be written together, and "s:" and "a:" are SHIFT and ALPHA. */
+/** Presses keys by id, separated by spaces. Runs of digits can be written together, and "s:" is SHIFT. */
 function press(keys: string, c = new Calculator()): Calculator {
   for (const word of keys.split(" ")) {
-    const [, held, id] = /^([sa]:)?(.+)$/.exec(word)!;
-    if (held) c.press(held === "s:" ? "shift" : "alpha");
+    const [, held, id] = /^(s:)?(.+)$/.exec(word)!;
+    if (held) c.press("shift");
     if (/^[\d.]+$/.test(id!)) for (const d of id!) c.press(d === "." ? "dot" : d);
     else c.press(id!);
   }
@@ -42,11 +40,11 @@ test("functions", () => cases([
   ["hyp s:sin 30 eq", "4.094622224"],
   ["log 1.23 eq", "0.089905111"],
   ["ln 90 eq", "4.49980967"],
-  ["ln a:exp eq", "1"],
+  ["ln s:dot eq", "1"],
   ["s:ln 10 eq", "22026.46579"],
   ["s:log 1.5 eq", "31.6227766"],
   ["sqrt 2 add sqrt 3 mul sqrt 5 eq", "5.287196909"],
-  ["s:sqrt 5 add s:sqrt open neg 27 close eq", "-1.290024053"],
+  ["s:cu 5 add s:cu open neg 27 close eq", "-1.290024053"],
   ["7 s:pow 123 eq", "1.988647795"],
   ["3 s:exp eq", "9.424777961"],
   ["7 s:mul 4 eq", "840"],
@@ -92,7 +90,6 @@ test("percentages", () => {
     ["660 div 880 s:open", "75"],
     ["2500 mul 15 s:open add", "2875"],
     ["3500 mul 25 s:open sub", "2625"],
-    ["168 add 98 add 734 eq s:rcl neg a:neg mul 20 s:open sub", "800"],
     ["300 add 500 s:open", "160"],
     ["46 sub 40 s:open", "15"],
     ["46 sub 40 s:open left left left left left left 8 eq", "20"],
@@ -100,10 +97,10 @@ test("percentages", () => {
 });
 
 test("degrees, minutes and seconds", () => cases([
-  ["2.258 eq dms", "2°15°28.8"],
+  ["2.258 eq dms", "2°15′28.8″"],
   ["2.258 eq dms dms", "2.258"],
-  ["12 dms 34 dms 56 dms mul 3.45 eq", "43°24°31.2"],
-  ["1.9999999 eq dms", "2°0°0"],
+  ["12 dms 34 dms 56 dms mul 3.45 eq", "43°24′31.2″"],
+  ["1.9999999 eq dms", "2°0′0″"],
   ["12 dms 34 eq", "Syntax ERROR"],
 ]));
 
@@ -112,7 +109,6 @@ test("Fix, Sci, Norm, Rnd and ENG", () => {
   cases([
     [fix3 + "200 div 7 mul 14 eq", "400.000"],
     [fix3 + "200 div 7 eq mul 14 eq", "400.000"],
-    [fix3 + "200 div 7 eq s:0 mul 14 eq", "399.994"],
     ["mode mode 2 2 1 div 3 eq", "3.3e-1"],
     ["mode mode 1 2 1.005 eq", "1.01"],
     ["1 div 200 eq", "5e-3"],
@@ -129,26 +125,9 @@ test("Fix, Sci, Norm, Rnd and ENG", () => {
   ]);
 });
 
-test("memory and Ans", () => {
-  const c = press("23 add 9 s:rcl mplus 53 sub 6 mplus 45 mul 2 s:mplus rcl mplus");
-  assert.equal(read(c), "-11");
-  assert.ok(c.view().on.includes("M"));
-  cases([
-    ["193.2 s:rcl neg div 23 eq", "8.4"],
-    ["193.2 s:rcl neg a:neg div 28 eq", "6.9"],
-    ["3 eq sq eq", "9"],
-    ["3 eq add 4 eq", "7"],
-    ["3 eq sqrt 4 eq", "2"],
-    ["5 s:rcl cos 2 a:cos eq", "10"],
-  ]);
-});
-
-test("coordinates go to E and F", () => {
-  const c = press("s:sub 2 s:close 60 eq");
-  assert.equal(read(c), "1");
-  assert.equal(read(press("rcl tan", c)), "1.732050808");
-  assert.equal(read(press(RAD + "s:add 1 s:close sqrt 3 eq rcl tan")), "1.047197551");
-});
+test("Ans", () => cases([
+  ["3 eq sq eq", "9"], ["3 eq add 4 eq", "7"], ["3 eq sqrt 4 eq", "2"], ["3 eq 2 ans eq", "6"], ["180 eq s:ans 1 eq", "180"],
+]));
 
 test("no binary rounding noise", () => cases([
   ["0.1 add 0.2 sub 0.3 eq", "0"],
@@ -193,36 +172,29 @@ test("editing and replay", () => {
 });
 
 test("saves and restores", () => {
-  const a = press("mode 2 5 s:rcl neg"), b = new Calculator();
+  const a = press("mode 2 5 eq"), b = new Calculator();
   b.load(a.save());
-  assert.deepEqual([b.unit, b.vars.A.v, read(press("up", b))], ["Rad", 5, "5"]);
-  for (const bad of [null, "", "{}", '{"unit":"Deg"}', "null"]) { const c = new Calculator(); c.load(bad); assert.equal(c.unit, "Deg"); }
+  assert.deepEqual([b.unit, b.ans.v, read(press("up", b))], ["Rad", 5, "5"]);
+  for (const bad of [null, "", "{}", '{"unit":"Rad"}', "null"]) { const c = new Calculator(); c.load(bad); assert.equal(c.unit, "Deg"); }
+});
+
+test("opens what an older version saved, without the functions that have gone", () => {
+  const value = { v: 5, f: [5, 1] }, c = new Calculator();
+  const history = [["5", ">A"], ["vA"], ["Pol(", "1", ",", "2"], ["logb"], ["Ran"], ["2", "+", "3"]].map((tokens) => ({ tokens, value }));
+  c.load(JSON.stringify({ unit: "Gra", notation: { kind: "Fix", n: 2 }, ans: value, vars: { A: value }, history }));
+  assert.deepEqual([c.unit, c.notation.n, c.ans.v, c.history.map((h) => h.tokens.join(" "))], ["Deg", 2, 5, ["2 + 3"]]);
 });
 
 test("clearing", () => {
-  const c = press("5 s:rcl neg s:9 1 eq");
-  assert.equal(c.vars.A.v, 0);
-  assert.equal(press("mode 2 s:9 3 ac").unit, "Rad");
-  assert.equal(press("mode 2 s:9 3 eq").unit, "Deg");
+  const c = press("5 eq s:9 eq");
+  assert.deepEqual([c.ans.v, c.history.length], [0, 0]);
+  assert.equal(press("mode 2 s:9 ac").unit, "Rad");
+  assert.equal(press("mode 2 s:9 eq").unit, "Deg");
 });
 
-test("every character the display can show has a glyph", () => {
-  for (const key of ALL_KEYS) for (const held of ["", "shift", "alpha"]) for (const hyp of ["", "hyp"]) {
-    const c = new Calculator();
-    for (const id of [hyp, held, key.id]) if (id) c.press(id);
-    const { line, menu = "" } = c.view();
-    for (const ch of line.join("") + menu) assert.ok(hasGlyph(ch), `${held} ${key.id}: ${ch}`);
-  }
-  for (const ch of "Math Syntax Stack ERROR Fix Sci Norm 0~9? 1~2? Mcl Mode All Mem clear = Reset all→[AC]:Cancel [◀][▶]:Goto") assert.ok(hasGlyph(ch), ch);
-});
-
-test("absolute values and logs to a base", () => cases([
+test("absolute values", () => cases([
   ["abs open 3 sub 8 eq", "5"],
   ["abs neg 1 frac 2 eq", "1⌟2"],
-  ["logb 2 s:close 8 eq", "3"],
-  ["2 logb 3 s:close 81 close add 1 eq", "9"],
-  ["logb 1 s:close 8 eq", "Math ERROR"],
-  ["logb 2 eq", "Syntax ERROR"],
 ]));
 
 test("S⇔D switches between fraction and decimal", () => cases([
@@ -230,20 +202,27 @@ test("S⇔D switches between fraction and decimal", () => cases([
 ]));
 
 test("written layout", () => {
-  const size = (keys: string) => { const { w, up, down } = layout(press(keys).view().tokens); return [w, up, down]; };
-  assert.deepEqual(size("123"), [18, 3, 3]);
-  assert.deepEqual(size("1 frac 2"), [8, 8, 8]);
-  assert.deepEqual(size("1 frac 2 frac 3"), [14, 8, 8]);
-  assert.deepEqual(size("sqrt 2"), [12, 5, 3]);
-  assert.deepEqual(size("2 pow 3"), [12, 7, 3]);
+  const drawn = (keys: string) => layout(press(keys).view().tokens);
+  const line = drawn("123"), fraction = drawn("1 frac 2"), power = drawn("2 pow 3");
+  assert.deepEqual([line.w, line.up, line.down], [18, 5, 5]);
+  assert.ok(fraction.up > 10 && fraction.down > 10 && fraction.w < 12);
+  assert.ok(power.up > line.up && power.down === line.down && power.w < 12);
   // Only what the root applies to goes under the bar.
-  assert.ok(size("sqrt 2 add 3")[0]! > size("sqrt 23")[0]!);
+  assert.ok(drawn("sqrt 2 add 3").w > drawn("sqrt 23").w);
+  // The cursor stays in the bottom of a fraction, where the next digit would go.
+  assert.ok(fraction.marks.get(3)!.y > 5);
+});
+
+test("menus say what is in use, and errors say where", () => {
+  assert.equal(press("mode 2 mode").view().menu!.current, "2");
+  assert.equal(press("mode mode 1 4 mode mode 1").view().menu!.current, "4");
+  assert.deepEqual([press("14 div 0 eq").view().errorAt, press("2 add eq").view().errorAt], [2, 2]);
 });
 
 test("any input can be drawn, with a place for the cursor at every key", () => {
   let seed = 7;
   const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-  const ids = [...FUNCTION_KEYS, ...NUMBER_KEYS, ...TOP_KEYS].map((key) => key.id).filter((id) => !["eq", "ac", "on", "mode", "ans", "mplus", "rcl", "del", "shift", "alpha", "9", "open"].includes(id));
+  const ids = [...FUNCTION_KEYS, ...NUMBER_KEYS].map((key) => key.id).filter((id) => !["eq", "ac", "mode", "ans", "del", "shift", "9", "open"].includes(id));
   for (let n = 0; n < 4000; n++) {
     const c = new Calculator();
     for (let i = random(14); i >= 0; i--) {

@@ -1,8 +1,7 @@
 import type { Value } from "./engine.ts";
-import { num } from "./engine.ts";
 
 export type Notation = { kind: "Norm" | "Fix" | "Sci"; n: number };
-/** `main` uses digits - . ⌟ and °. `exp` is the small power of ten. */
+/** `main` uses digits - . ⌟ ° ′ and ″. `exp` is the small power of ten. */
 export interface Shown { main: string; exp?: string }
 
 /** x × 10^e, without the error of multiplying by a power of ten. */
@@ -41,12 +40,6 @@ export function formatEng(v: number, offset: number): Shown {
   return { main: trim(round(m, places).toFixed(places)), exp: String(e) };
 }
 
-/** The value rounded as displayed, for the Rnd key. */
-export function roundAsShown(value: Value, notation: Notation): Value {
-  const { main, exp } = formatNumber(value.v, notation);
-  return num(Number(`${main}e${exp ?? 0}`));
-}
-
 /** Undefined if it needs more than 10 digits and separators. */
 export function formatFraction(value: Value, improper: boolean): Shown | undefined {
   if (!value.f || value.f[1] === 1) return undefined;
@@ -80,5 +73,5 @@ export function formatDms(v: number): Shown | undefined {
   const places = size < 1e4 ? 2 : size < 1e5 ? 1 : 0;
   const total = round(size * 3600, places);
   const d = Math.floor(total / 3600), m = Math.floor((total - d * 3600) / 60), s = round(total - d * 3600 - m * 60, places);
-  return { main: `${v < 0 && total ? "-" : ""}${d}°${m}°${s}` };
+  return { main: `${v < 0 && total ? "-" : ""}${d}°${m}′${s}″` };
 }

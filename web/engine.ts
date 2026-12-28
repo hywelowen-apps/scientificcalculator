@@ -1,11 +1,9 @@
 /** Parses and works out an expression, following the order of operations in the README. */
 
-export type Unit = "Deg" | "Rad" | "Gra";
-export type Letter = "A" | "B" | "C" | "D" | "E" | "F" | "X" | "Y" | "M";
-export const LETTERS: readonly Letter[] = ["A", "B", "C", "D", "E", "F", "X", "Y", "M"];
+export type Unit = "Deg" | "Rad";
 /** `f` is the exact fraction, when there is one. Whole numbers have a denominator of 1. */
 export interface Value { v: number; f?: [number, number]; dms?: boolean }
-export interface Context { unit: Unit; ans: Value; vars: Record<Letter, Value>; random?: () => number }
+export interface Context { unit: Unit; ans: Value }
 export type ErrorKind = "Math" | "Syntax" | "Stack";
 
 export class CalcError extends Error {
@@ -15,21 +13,22 @@ export class CalcError extends Error {
   constructor(kind: ErrorKind, at: number) { super(`${kind} ERROR`); this.kind = kind; this.at = at; }
 }
 
-/** One token is one key press, and is shown as this text. */
+/** One token is one key press, and is read out as this text. */
 export const TEXT: Record<string, string> = {
-  "*": "×", "/": "÷", "-": "-", neg: "₋", E: "ᴇ", frac: "⌟", sq: "²", cu: "³", inv: "⁻", xrt: "ˣ√", sqrt: "√", cbrt: "³√",
-  log: "log ", ln: "ln ", abs: "Abs ", logb: "log(", pow10: "10^", exp: "e^", sin: "sin ", cos: "cos ", tan: "tan ",
-  asin: "sin⁻ ", acos: "cos⁻ ", atan: "tan⁻ ", sinh: "sinh ", cosh: "cosh ", tanh: "tanh ",
-  asinh: "sinh⁻ ", acosh: "cosh⁻ ", atanh: "tanh⁻ ", npr: "ᴘ", ncr: "ᴄ", pi: "π", ce: "e", Ran: "Ran#",
-  dms: "°", ud: "ᵈ", ur: "ʳ", ug: "ᵍ", vE: "E",
+  "*": "×", "/": "÷", "-": "−", neg: "-", E: "×10^", frac: "/", sq: "²", cu: "³", inv: "⁻¹", xrt: "ˣ√", sqrt: "√", cbrt: "³√",
+  log: "log ", ln: "ln ", abs: "abs ", pow10: "10^", exp: "e^", sin: "sin ", cos: "cos ", tan: "tan ",
+  asin: "sin⁻¹ ", acos: "cos⁻¹ ", atan: "tan⁻¹ ", sinh: "sinh ", cosh: "cosh ", tanh: "tanh ",
+  asinh: "sinh⁻¹ ", acosh: "cosh⁻¹ ", atanh: "tanh⁻¹ ", npr: "P", ncr: "C", pi: "π", ce: "e",
+  dms: "°", ud: "ᵈ", ur: "ʳ",
 };
-/** Variables are v + letter, because "E" on its own is the ×10ˣ key. */
-export const textOf = (t: string) => TEXT[t] ?? (/^v[A-Z]$/.test(t) ? t[1]! : t.startsWith(">") ? `→${t[1]}` : t);
+export const textOf = (t: string) => TEXT[t] ?? t;
+/** False for keys that no longer exist, which an old history can contain. */
+export const isToken = (t: unknown) => typeof t === "string" && (Object.hasOwn(TEXT, t) || /^[0-9.+^!()%]$/.test(t));
 
 export const PREFIX: ReadonlySet<string> = new Set(["neg", "abs", "sqrt", "cbrt", "log", "ln", "pow10", "exp", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"]);
-export const POSTFIX: ReadonlySet<string> = new Set(["sq", "cu", "inv", "!", "ud", "ur", "ug"]);
+export const POSTFIX: ReadonlySet<string> = new Set(["sq", "cu", "inv", "!", "ud", "ur"]);
 export const isDigit = (t: string | undefined) => t !== undefined && /^[0-9.]$/.test(t);
-export const isName = (t: string | undefined) => t !== undefined && (t === "pi" || t === "ce" || t === "Ans" || t === "Ran" || /^v[A-Z]$/.test(t));
+export const isName = (t: string | undefined) => t === "pi" || t === "ce" || t === "Ans";
 
 const gcd = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
 /** Rounds away binary noise, so that 0.1 + 0.2 is 0.3. Values with no short decimal, such as √2, keep every digit. */
@@ -76,13 +75,12 @@ function div(a: Value, b: Value): Value {
   return a.dms && !b.dms ? { ...r, dms: true } : r;
 }
 
-const DEGREES: Record<Unit, number> = { Deg: 1, Rad: 180 / Math.PI, Gra: 0.9 };
-const TRIG_LIMIT: Record<Unit, number> = { Deg: 4.5e10, Rad: 785398163.4, Gra: 5e10 };
+const DEGREES: Record<Unit, number> = { Deg: 1, Rad: 180 / Math.PI };
+const TRIG_LIMIT: Record<Unit, number> = { Deg: 4.5e10, Rad: 785398163.4 };
 /** The angle in degrees, exact at the multiples of 90° where a result is 0 or undefined. */
 function degrees(x: number, unit: Unit): number {
   if (Math.abs(x) >= TRIG_LIMIT[unit]) throw new CalcError("Math", -1);
   if (unit === "Deg") return x % 360;
-  if (unit === "Gra") return tidy((x % 400) * 0.9);
   const quarters = x / (Math.PI / 2), whole = Math.round(quarters);
   return whole !== 0 && Math.abs(quarters - whole) < 1e-14 * Math.abs(whole) ? (whole % 4) * 90 : (x % (2 * Math.PI)) * DEGREES.Rad;
 }
@@ -148,7 +146,7 @@ function applyPostfix(name: string, a: Value, unit: Unit): Value {
       return num(out);
     }
     default: {
-      const from: Unit = name === "ud" ? "Deg" : name === "ur" ? "Rad" : "Gra";
+      const from: Unit = name === "ud" ? "Deg" : "Rad";
       return from === unit ? a : num((a.v * DEGREES[from]) / DEGREES[unit]);
     }
   }
@@ -203,7 +201,7 @@ class Parser {
   /** 2√3 and 2(3+4) */
   beforeFunction(): Value {
     let a = this.prefix();
-    while (this.next !== undefined && this.next !== "neg" && (PREFIX.has(this.next) || this.next === "(" || this.next === "logb" || isName(this.next))) {
+    while (this.next !== undefined && this.next !== "neg" && (PREFIX.has(this.next) || this.next === "(" || isName(this.next))) {
       const at = this.i, b = this.prefix(), left = a;
       a = this.at(at, () => mul(left, b));
     }
@@ -272,21 +270,11 @@ class Parser {
       this.close();
       return a;
     }
-    if (t === "logb") {
-      const at = this.i++, base = this.nest(() => this.sum());
-      if (this.next !== ",") this.syntax();
-      this.i++;
-      const a = this.nest(() => this.sum());
-      this.close();
-      return this.at(at, () => num(base.v > 0 && base.v !== 1 && a.v > 0 ? Math.log(a.v) / Math.log(base.v) : NaN));
-    }
     if (!isName(t)) this.syntax();
     this.i++;
     if (t === "pi") return { v: Math.PI };
     if (t === "ce") return { v: Math.E };
-    if (t === "Ans") return this.c.ans;
-    if (t === "Ran") return num(Math.floor((this.c.random ?? Math.random)() * 1000) / 1000);
-    return this.c.vars[t[1] as Letter];
+    return this.c.ans;
   }
   /** Closing brackets can be left out at the end. */
   close() { if (this.next === ")") this.i++; else if (this.next !== undefined) this.syntax(); }
@@ -325,42 +313,13 @@ class Parser {
 
 export interface Outcome {
   value: Value;
-  /** Variables to change. */
-  set: Partial<Record<Letter, Value>>;
   /** True after A×B%, when + or - can follow to add or take off that percentage. */
   markup: boolean;
 }
 
-function convert(t: readonly string[], c: Context): Outcome {
-  const p = new Parser(t, c), polar = t[0] === "Pol(";
-  p.i = 1;
-  const a = p.nest(() => p.sum());
-  if (p.next !== ",") p.syntax();
-  p.i++;
-  const b = p.nest(() => p.sum());
-  p.close();
-  if (p.next !== undefined) p.syntax();
-  return p.at(0, () => {
-    const d = polar ? 0 : degrees(b.v, c.unit);
-    if (!polar && a.v < 0) throw new CalcError("Math", -1);
-    const E = num(polar ? Math.hypot(a.v, b.v) : a.v * cosOf(d));
-    const F = num(polar ? angle(Math.atan2(b.v, a.v), c.unit) : a.v * sinOf(d));
-    return { value: E, set: { E, F }, markup: false };
-  });
-}
-
-/** Works out a whole input, which may end with what to do with it: %, M+, M- or a store such as ">A". */
+/** Works out a whole input, which may end with %. */
 export function run(tokens: readonly string[], c: Context): Outcome {
   let t = tokens;
-  const last = t.at(-1) ?? "";
-  if (last === "M+" || last === "M-" || /^>[A-Z]$/.test(last)) {
-    const out = run(t.slice(0, -1), c);
-    const letter: Letter = last[0] === ">" ? (last[1] as Letter) : "M";
-    const value = last[0] === ">" ? out.value : add(c.vars.M, out.value, last === "M+" ? 1 : -1);
-    return { value: out.value, set: { ...out.set, [letter]: value }, markup: false };
-  }
-  if (t[0] === "Pol(" || t[0] === "Rec(") return convert(t, c);
-
   const percent = t.indexOf("%"), after = percent < 0 ? undefined : t[percent + 1];
   if (percent >= 0) {
     if (t.length > percent + 2 || (after !== undefined && after !== "+" && after !== "-")) throw new CalcError("Syntax", percent + 1);
@@ -368,17 +327,17 @@ export function run(tokens: readonly string[], c: Context): Outcome {
   }
   const p = new Parser(t, c), value = p.sum();
   if (p.next !== undefined) p.syntax();
-  if (percent < 0) return { value, set: {}, markup: false };
+  if (percent < 0) return { value, markup: false };
 
   return p.at(percent, () => {
     const hundred = num(100), top = p.top;
     if (after !== undefined) {
       if (top?.op !== "*") throw new CalcError("Syntax", percent + 1);
-      return { value: add(top.a, num(value.v / 100), after === "+" ? 1 : -1), set: {}, markup: false };
+      return { value: add(top.a, num(value.v / 100), after === "+" ? 1 : -1), markup: false };
     }
-    if (!top) return { value: num(value.v / 100), set: {}, markup: false };
-    if (top.op === "*") return { value: num(value.v / 100), set: {}, markup: true };
+    if (!top) return { value: num(value.v / 100), markup: false };
+    if (top.op === "*") return { value: num(value.v / 100), markup: true };
     const ratio = top.op === "/" ? value : num(div(value, top.b).v);
-    return { value: num(mul(ratio, hundred).v), set: {}, markup: false };
+    return { value: num(mul(ratio, hundred).v), markup: false };
   });
 }

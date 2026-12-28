@@ -4,7 +4,7 @@ A scientific calculator web app. You key in an expression in the order you would
 
 - `web/engine.ts`: parses and works out expressions. `web/format.ts`: how results are shown.
 - `web/calculator.ts`: the key layout and what each key does. It doesn't touch the page, so the tests press keys directly.
-- `web/layout.ts`: turns the keys typed so far into dots on the screen, using the characters in `web/glyphs.ts`.
+- `web/layout.ts`: places the characters and lines for the keys typed so far, with fractions stacked and powers raised.
 - `web/main.ts`, `web/style.css`: the page.
 - `public/sw.js`: offline copy.
 
@@ -19,7 +19,7 @@ For a minute or so after the first deployment, some files gave error 1104 while 
 1. Functions typed after a value: x², x³, x⁻¹, x!, ° ′ ″
 2. Powers and roots: xʸ, ˣ√
 3. Fractions
-4. Multiplication with no sign before π, e, Ans or a memory: `2π`
+4. Multiplication with no sign before π, e or Ans: `2π`
 5. Functions typed before a value, and (−): √, log, sin, Abs
 6. Multiplication with no sign before a function or bracket: `2√3`, `2(1+2)`
 7. nPr, nCr
@@ -30,11 +30,11 @@ Functions typed before a value are worked out from right to left, and everything
 
 `%` works out the calculation at once: `1500×12%` is 180, and pressing + or − next adds or takes off that percentage. Brackets still open at the end can be left out.
 
-Not included: solving, integration, statistics, tables, equations, complex numbers, number bases, matrices and vectors.
+Not included: memories (Ans holds the last answer), solving, integration, statistics, tables, equations, complex numbers, number bases, matrices and vectors.
 
 ## Computer keyboard
 
-Digits and operators work as expected. Also: Enter `=`, Esc AC, Backspace DEL, arrows, `s` `c` `t` sin cos tan, `l` ln, `g` log, `b` log to a base, `r` √, `h` hyp, `f` fraction, `d` S⇔D, `e` ×10ˣ, `p` π, `a` Ans, `m` M+, `|` Abs, `!`, `%`.
+Digits and operators work as expected. Also: Enter `=`, Esc AC, Backspace DEL, arrows, `s` `c` `t` sin cos tan, `l` ln, `g` log, `r` √, `h` hyp, `f` fraction, `d` S⇔D, `e` ×10ˣ, `p` π, `a` Ans, `|` Abs, `!`, `%`.
 
 ## Licence
 

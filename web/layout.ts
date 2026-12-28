@@ -1,54 +1,65 @@
 /** Draws an input as it would be written by hand: stacked fractions, roots with a bar, raised powers. Input stays a plain list of keys, so this also works while it is half typed. */
 import { isDigit, isName, POSTFIX, PREFIX, textOf } from "./engine.ts";
-import { glyph, smallGlyph } from "./glyphs.ts";
 import type { Shown } from "./format.ts";
 
-type Dot = readonly [x: number, y: number];
-/** Row 0 is the middle of a line of text, which has 3 rows above and below. Widths include a 1-dot gap. */
-export interface Box {
-  w: number; up: number; down: number; dots: Dot[];
-  /** Where the cursor goes for each token, and after the last one. */
-  marks: Map<number, Dot>;
-}
+/** What a character is, for its colour. */
+export type Kind = "number" | "operator" | "function" | "name" | "bracket" | "blank";
+/** A character in the middle of its cell, or a line. `s` is the scale. */
+type Item = { x: number; y: number; s: number; kind: Kind } & ({ ch: string } | { line: string });
+export interface Mark { x: number; y: number; s: number }
+/** Characters are 6 wide and 10 high at full size. Height is measured up and down from the middle of the line. */
+export interface Box { w: number; up: number; down: number; items: Item[]; /** Where the cursor goes for each token, and after the last one. */ marks: Map<number, Mark> }
 
-const box = (w = 0, up = 3, down = 3, dots: Dot[] = []): Box => ({ w, up, down, dots, marks: new Map() });
+const CELL = 6, HALF = 5, SMALL = 0.7;
+const box = (w = 0, up = HALF, down = HALF, items: Item[] = []): Box => ({ w, up, down, items, marks: new Map() });
+const drawn = (w: number, up: number, down: number, line: string, kind: Kind) => box(w, up, down, [{ x: 0, y: 0, s: 1, kind, line }]);
+
 /** Puts boxes together at the given offsets. */
 function join(w: number, ...parts: [Box, number, number][]): Box {
   const out = box(w, 0, 0);
   for (const [b, dx, dy] of parts) {
     out.up = Math.max(out.up, b.up - dy);
     out.down = Math.max(out.down, b.down + dy);
-    for (const [x, y] of b.dots) out.dots.push([x + dx, y + dy]);
-    for (const [i, [x, y]] of b.marks) out.marks.set(i, [x + dx, y + dy]);
+    for (const item of b.items) out.items.push({ ...item, x: item.x + dx, y: item.y + dy });
+    for (const [i, m] of b.marks) out.marks.set(i, { ...m, x: m.x + dx, y: m.y + dy });
   }
   return out;
 }
-const beside = (a: Box, b: Box, dy = 0) => join(a.w + b.w, [a, 0, 0], [b, a.w, dy]);
-const line = (x: number, y: number, w: number, h = 1): Dot[] => Array.from({ length: w * h }, (_, i) => [x + (i % w), y + Math.floor(i / w)] as const);
+const beside = (a: Box, b: Box) => join(a.w + b.w, [a, 0, 0], [b, a.w, 0]);
+function scaled(b: Box, k: number): Box {
+  const resize = <T extends Mark>(m: T): T => ({ ...m, x: m.x * k, y: m.y * k, s: m.s * k });
+  return { w: b.w * k, up: b.up * k, down: b.down * k, items: b.items.map(resize), marks: new Map([...b.marks].map(([i, m]) => [i, resize(m)])) };
+}
 
-export function text(s: string, space = 3): Box {
-  let out = box();
-  for (const ch of s) out = beside(out, ch === " " ? box(space) : box(6, 3, 3, glyph(ch).map(([x, y]) => [x, y - 3] as const)));
+function text(s: string, kind: Kind): Box {
+  const out = box();
+  for (const ch of s) {
+    if (ch !== " ") out.items.push({ ch, x: out.w + CELL / 2, y: 0, s: 1, kind });
+    out.w += ch === " " ? CELL / 2 : CELL;
+  }
   return out;
 }
-const small = (s: string) => [...s].reduce((out, ch) => beside(out, box(4, 2, 2, smallGlyph(ch).map(([x, y]) => [x, y - 2] as const))), box(0, 2, 2));
-
 function bracket(up: number, down: number, open: boolean): Box {
-  if (up <= 3 && down <= 3) return text(open ? "(" : ")");
-  const [inner, edge] = open ? [2, 1] : [1, 2];
-  return box(5, up, down, [[inner, -up], [inner, down], ...line(edge, 1 - up, 1, up + down - 1)]);
+  if (up <= HALF + 2.5 && down <= HALF + 0.5) return text(open ? "(" : ")", "bracket");
+  const [edge, bend] = open ? [3.8, 0.4] : [1.2, 4.6];
+  return drawn(5, up, down, `M${edge} ${-up + 0.5}C${bend} ${-up / 2} ${bend} ${down / 2} ${edge} ${down - 0.5}`, "bracket");
 }
 function stack(top: Box, bottom: Box): Box {
-  const w = Math.max(top.w, bottom.w) + 1, centre = (b: Box) => Math.floor((w + 1 - b.w) / 2);
-  return join(w + 1, [top, centre(top), -2 - top.down], [bottom, centre(bottom), 2 + bottom.up], [box(w, 0, 0, line(0, 0, w)), 0, 0]);
+  const w = Math.max(top.w, bottom.w) + 3, gap = 0.6;
+  return join(w + 1.5, [top, (w + 1.5 - top.w) / 2, -gap - top.down], [bottom, (w + 1.5 - bottom.w) / 2, gap + bottom.up], [drawn(w, 0, 0, `M.75 0H${w + 0.75}`, "operator"), 0, 0]);
 }
-const raise = (base: Box, power: Box) => beside(base, power, 2 - base.up - power.down);
+function raise(base: Box, power: Box): Box {
+  const p = scaled(power, SMALL);
+  return join(base.w + p.w + 0.5, [base, 0, 0], [p, base.w, 4 - base.up - p.down]);
+}
 function root(body: Box, index?: Box): Box {
-  const top = -body.up - 2, d = body.down;
-  const sign = box(5, -top, d, [[0, d - 2], [1, d - 1], [1, d], [2, d - 3], [2, d - 2], ...line(3, top, 1, d - 3 - top), ...line(3, top, body.w + 2)]);
-  const left = index ? index.w - 1 : 0;
-  return join(left + body.w + 6, ...(index ? [[index, 0, -index.down] as [Box, number, number]] : []), [sign, left, 0], [body, left + 5, 0]);
+  const top = -body.up - 0.8, d = body.down, small = index && scaled(index, 0.6), left = Math.max(0, (small?.w ?? 0) - 2);
+  const sign = drawn(6, -top + 0.4, d, `M.6 ${d - 4}L1.8 ${d - 4.7}L3.6 ${d - 0.9}L5.6 ${top}H${body.w + 6.6}`, "function");
+  return join(left + body.w + 7.5, ...(small ? [[small, 0, d - 5.4 - small.down] as [Box, number, number]] : []), [sign, left, 0], [body, left + 6.2, 0]);
 }
+
+const kindOf = (t: string): Kind => (isDigit(t) || t === "E" || t === "dms" ? "number" : isName(t) ? "name" : t === "(" || t === ")" ? "bracket" : PREFIX.has(t) && t !== "neg" ? "function" : "operator");
+const RAISED: Record<string, string> = { sq: "2", cu: "3", inv: "−1", ud: "d", ur: "r" };
 
 class Layout {
   i = 0;
@@ -58,29 +69,32 @@ class Layout {
 
   /** Moves past a token, noting where the cursor goes for it. */
   take(b: Box, x = 0): Box {
-    b.marks.set(this.i++, [x, 0]);
+    b.marks.set(this.i++, { x, y: 0, s: 1 });
     return b;
   }
   /** Notes where the cursor goes after the last token. Called on the innermost part, because the next digit would join it. */
   end(b: Box): Box {
-    if (this.i === this.t.length) b.marks.set(this.i, [b.w, 0]);
+    if (this.i === this.t.length) b.marks.set(this.i, { x: b.w, y: 0, s: 1 });
     return b;
   }
-  token(): Box { return this.end(this.take(text(textOf(this.next!)))); }
+  token(as?: string): Box {
+    const t = this.next!, inverse = /^a((?:sin|cos|tan)h?)$/.exec(t);
+    if (inverse) return this.end(this.take(beside(raise(text(inverse[1]!, "function"), text("−1", "function")), text(" ", "function"))));
+    return this.end(this.take(text(as ?? textOf(t), kindOf(t))));
+  }
   /** Stands for a value still to be typed. */
   blank(): Box {
-    const b = box(6, 3, 3, [...line(0, -3, 5), ...line(0, 3, 5), ...line(0, -2, 1, 5), ...line(4, -2, 1, 5)]);
-    if (this.i === this.t.length) b.marks.set(this.i, [0, 0]);
+    const b = drawn(CELL, HALF, HALF, "M.8 -3.4H5.2V3.4H.8Z", "blank");
+    if (this.i === this.t.length) b.marks.set(this.i, { x: 0, y: 0, s: 1 });
     return b;
   }
 
-  starts(): boolean { return isDigit(this.next) || isName(this.next) || this.opens(); }
-  opens(): boolean { return this.next === "(" || this.next === "Pol(" || this.next === "Rec(" || this.next === "logb"; }
+  starts(): boolean { return isDigit(this.next) || isName(this.next) || this.next === "("; }
 
   row(nested: boolean): Box {
     let out = box();
     if (this.i === this.t.length) this.end(out);
-    while (this.next !== undefined && !(nested && (this.next === ")" || this.next === ","))) {
+    while (this.next !== undefined && !(nested && this.next === ")")) {
       const next = this.next;
       const part = PREFIX.has(next) ? this.prefix() : this.starts() || next === "frac" || next === "^" || next === "xrt" ? this.fraction() : this.token();
       out = beside(out, part);
@@ -88,23 +102,20 @@ class Layout {
     return out;
   }
   group(): Box {
-    const name = this.next!, start = this.i++;
-    let inner = this.row(true);
-    while (this.next === ",") inner = beside(beside(inner, this.token()), this.row(true));
-    const { up, down } = inner;
-    let out = beside(beside(text(name === "logb" ? "log" : name.slice(0, -1)), bracket(up, down, true)), inner);
-    out.marks.set(start, [0, 0]);
+    const start = this.i++, inner = this.row(true), { up, down } = inner;
+    let out = beside(bracket(up, down, true), inner);
+    out.marks.set(start, { x: 0, y: 0, s: 1 });
     if (this.next === ")") out = beside(out, this.end(this.take(bracket(up, down, false))));
     return out;
   }
   prefix(): Box {
     const name = this.next!;
     if (name === "sqrt" || name === "cbrt") {
-      const start = this.i++, out = root(this.operand(), name === "cbrt" ? small("3") : undefined);
-      out.marks.set(start, [0, 0]);
+      const start = this.i++, out = root(this.operand(), name === "cbrt" ? text("3", "function") : undefined);
+      out.marks.set(start, { x: 0, y: 0, s: 1 });
       return out;
     }
-    if (name === "exp" || name === "pow10") return raise(this.take(text(name === "exp" ? "e" : "10")), this.operand());
+    if (name === "exp" || name === "pow10") return raise(this.take(text(name === "exp" ? "e" : "10", "function")), this.operand());
     const out = this.token();
     return this.starts() || PREFIX.has(this.next ?? "") ? beside(out, this.operand()) : out;
   }
@@ -139,16 +150,29 @@ class Layout {
     return out;
   }
   postfix(): Box {
-    let out = this.opens() ? this.group() : isDigit(this.next) ? this.number() : this.token();
-    while (POSTFIX.has(this.next ?? "")) out = beside(out, this.token(), 3 - out.up);
+    let out = this.next === "(" ? this.group() : isDigit(this.next) ? this.number() : this.token();
+    while (POSTFIX.has(this.next ?? "")) {
+      const small = RAISED[this.next!];
+      if (small) {
+        const at = this.i++, x = out.w;
+        out = raise(out, text(small, "operator"));
+        out.marks.set(at, { x, y: 0, s: 1 });
+        // The cursor goes after the raised part, but back on the line.
+        this.end(out);
+      } else out = beside(out, this.token());
+    }
     return out;
   }
   number(): Box {
-    let out = this.token();
+    let out = this.token(), angles = 0;
     while (isDigit(this.next) || this.next === "dms" || this.next === "E") {
-      const wasE = this.next === "E";
-      out = beside(out, this.token());
-      if (wasE && (this.t[this.i] === "neg" || this.t[this.i] === "-")) out = beside(out, this.token());
+      if (this.next !== "E") { out = beside(out, this.token(this.next === "dms" ? "°′″"[angles++ % 3] : undefined)); continue; }
+      const base = this.take(text("×10", "number"));
+      let power = box();
+      if (this.i === this.t.length) this.end(power);
+      if (this.t[this.i] === "neg" || this.t[this.i] === "-") power = this.token("−");
+      while (isDigit(this.next)) power = beside(power, this.token());
+      out = beside(out, raise(base, power));
     }
     return out;
   }
@@ -156,6 +180,5 @@ class Layout {
 export const layout = (tokens: readonly string[]) => new Layout(tokens).row(false);
 
 export function layoutResult({ main, exp }: Shown): Box {
-  const out = layout([...main].map((c) => (c === "⌟" ? "frac" : c === "°" ? "dms" : c)));
-  return exp ? join(out.w + 12 + exp.length * 4, [out, 0, 0], [small("×10"), out.w, 1], [small(exp), out.w + 12, -2]) : out;
+  return layout([...main.replace(/[′″]/g, "°"), ...(exp === undefined ? [] : ["E", ...exp])].map((c) => (c === "⌟" ? "frac" : c === "°" ? "dms" : c)));
 }

@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Scientific Calculator</title>
 <meta name="description" content="A scientific calculator that shows fractions, roots and powers as you would write them.">
-<meta name="theme-color" content="#e9e9f1">
+<meta name="theme-color" content="#181818">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
-<main id="calculator" aria-label="Scientific calculator">
+<main id="calculator">
   <header><h1>Scientific Calculator</h1></header>
-  <div id="screen" aria-hidden="true">
-    <div id="lights"><span class="boxed">S</span><span class="boxed">A</span><span class="boxed">M</span><span>STO</span><span>RCL</span><span>hyp</span><span class="boxed">D</span><span class="boxed">R</span><span class="boxed">G</span><span>FIX</span><span>SCI</span><span>◀</span><span>▶</span><span>▼</span><span>▲</span></div>
-    <svg viewBox="-1 -1 98 38"><path id="expression"/><path id="second"/><path id="result"/></svg>
-  </div>
+  <section id="screen">
+    <div id="status" aria-hidden="true"></div>
+    <svg id="expression" aria-hidden="true"></svg>
+    <svg id="result" aria-hidden="true"></svg>
+    <p id="problem" aria-hidden="true"></p>
+    <div id="menu" role="group" hidden></div>
+  </section>
   <p id="spoken" role="status"></p>
-  <div id="cluster"><div id="top"></div><div id="pad"></div></div>
   <div id="functions"></div>
   <div id="numbers"></div>
 </main>
