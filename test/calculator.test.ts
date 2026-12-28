@@ -3,22 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, SCHEMES } from "../web/calculator.ts";
 import { layout } from "../web/layout.ts";
+import { press, read } from "./keys.ts";
 
-
-/** Presses keys by id, separated by spaces. Runs of digits can be written together, and "s:" is SHIFT. */
-function press(keys: string, c = new Calculator()): Calculator {
-  for (const word of keys.split(" ")) {
-    const [, held, id] = /^(s:)?(.+)$/.exec(word)!;
-    if (held) c.press("shift");
-    if (/^[\d.]+$/.test(id!)) for (const d of id!) c.press(d === "." ? "dot" : d);
-    else c.press(id!);
-  }
-  return c;
-}
-function read(c: Calculator): string {
-  const v = c.view();
-  return v.error ? `${v.error} ERROR` : v.result ? v.result.main + (v.result.exp ? `e${v.result.exp}` : "") : "";
-}
 const RAD = "mode 2 ";
 const cases = (list: [string, string][]) => { for (const [keys, want] of list) assert.equal(read(press(keys)), want, keys); };
 
@@ -63,6 +49,14 @@ test("order of operations", () => cases([
   ["2 pow neg 3 eq", "0.125"],
   ["2 pow 3 pow 2 eq", "64"],
   ["1 frac 2 s:exp eq", "1.570796327"],
+]));
+
+test("powers of negative numbers and of fractions", () => cases([
+  ["open neg 8 close pow frac 1 right 3 eq", "-2"], ["open neg 8 close pow frac 2 right 3 eq", "4"], ["open neg 32 close pow 0.4 eq", "4"], ["open neg 8 close pow open 2 div 3 eq", "4"],
+  ["open neg 8 close pow neg open 2 frac 3 eq", "0.25"], ["open neg 8 close pow open 5 frac 3 eq", "-32"], ["1.5 s:pow neg 8 eq", "4"],
+  ["open neg 8 close pow frac 1 right 2 eq", "Math ERROR"], ["open neg 8 close pow frac 3 right 4 eq", "Math ERROR"], ["open neg 8 close pow s:exp eq", "Math ERROR"], ["open neg 8 close pow sqrt 2 eq", "Math ERROR"],
+  ["open 1 frac 3 close pow 2 eq", "1⌟9"], ["open 2 frac 3 close pow neg 2 eq", "2⌟1⌟4"], ["open neg 2 frac 3 close pow 3 eq", "-8⌟27"], ["open 1 frac 3 close pow 0 eq", "1"],
+  ["open 1 frac 3 close pow 30 eq", "4.85693575e-15"], ["2 pow neg 3 eq", "0.125"],
 ]));
 
 test("fractions", () => {
@@ -174,6 +168,13 @@ test("saves and restores", () => {
   b.load(a.save());
   assert.deepEqual([b.unit, b.ans.v, read(press("up", b))], ["Rad", 5, "5"]);
   for (const bad of [null, "", "{}", '{"unit":"Rad"}', "null"]) { const c = new Calculator(); c.load(bad); assert.equal(c.unit, "Deg"); }
+});
+
+test("keeps every kind of calculation in the history", () => {
+  const c = press("3 eq mul 4 eq 2 ans eq s:exp mul s:dot eq s:7 div 2 eq mode 3 2 s:7 sq eq 12 dms 30 dms eq sin 1 s:ans 2 eq 5 mul 10 s:open"), d = new Calculator();
+  d.load(c.save());
+  assert.equal(c.history.length, 9);
+  assert.deepEqual(d.history, c.history);
 });
 
 test("opens what an older version saved, without the functions that have gone", () => {

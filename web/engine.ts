@@ -1,5 +1,7 @@
 /** Parses and works out an expression, following the order of operations in the README. */
 
+import { toFraction } from "./format.ts";
+
 export type Unit = "Deg" | "Rad";
 /** `f` is the exact fraction, when there is one. Whole numbers have a denominator of 1. */
 export interface Value { v: number; f?: [number, number]; dms?: boolean }
@@ -63,7 +65,7 @@ export const symbolAt = (tokens: readonly string[], i: number) => {
   return s.length > 1 && (POSTFIX.has(next) || next === "^") ? `(${s})` : s;
 };
 /** False for keys that no longer exist, which an old history can contain. */
-export const isToken = (t: unknown) => typeof t === "string" && (Object.hasOwn(TEXT, t) || Object.hasOwn(CONSTANTS, t) || /^[0-9.+^!()%]$/.test(t));
+export const isToken = (t: unknown) => typeof t === "string" && (Object.hasOwn(TEXT, t) || isName(t) || /^[0-9.+^!()%]$/.test(t));
 
 export const PREFIX: ReadonlySet<string> = new Set(["neg", "abs", "sqrt", "cbrt", "log", "ln", "pow10", "exp", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"]);
 export const POSTFIX: ReadonlySet<string> = new Set(["sq", "cu", "inv", "!", "ud", "ur"]);
@@ -117,27 +119,66 @@ function div(a: Value, b: Value): Value {
   return a.dms && !b.dms ? { ...r, dms: true } : r;
 }
 
+/** x less a number near it. 1.0000001 is not exact in binary, which shows once the 1 is taken away, so this gives back the decimal that was meant. */
+function beyond(x: number, near: number): number {
+  const rest = x - near, places = 14 - Math.floor(Math.log10(Math.abs(x)));
+  if (Math.abs(rest) > Math.abs(x) / 2 || places < 0 || places > 100) return rest;
+  const short = Number(rest.toFixed(places));
+  return Math.abs(rest - short) <= 2.3e-16 * Math.abs(x) ? short : rest;
+}
+
 const DEGREES: Record<Unit, number> = { Deg: 1, Rad: 180 / Math.PI };
 const TRIG_LIMIT: Record<Unit, number> = { Deg: 4.5e10, Rad: 785398163.4 };
-/** The angle in degrees, exact at the multiples of 90° where a result is 0 or undefined. */
-function degrees(x: number, unit: Unit): number {
+/** Works from the nearest multiple of 90°, so that it is exact there and keeps every digit close by. */
+function trig(name: "sin" | "cos" | "tan", x: number, unit: Unit): number {
   if (Math.abs(x) >= TRIG_LIMIT[unit]) throw new CalcError("Math", -1);
-  if (unit === "Deg") return x % 360;
-  const quarters = x / (Math.PI / 2), whole = Math.round(quarters);
-  return whole !== 0 && Math.abs(quarters - whole) < 1e-14 * Math.abs(whole) ? (whole % 4) * 90 : (x % (2 * Math.PI)) * DEGREES.Rad;
+  const quarters = x / (unit === "Deg" ? 90 : Math.PI / 2), whole = Math.round(quarters);
+  let rest = 0;
+  if (unit === "Deg") rest = (beyond(x, whole * 90) * Math.PI) / 180;
+  // Radians are left alone unless they are a multiple of π/2, to the last digit or so.
+  else if (whole === 0 || Math.abs(quarters - whole) >= 1e-14 * Math.abs(whole)) return Math[name](x);
+  const odd = whole % 2 !== 0;
+  if (name === "tan") return odd ? (rest === 0 ? NaN : -1 / Math.tan(rest)) : Math.tan(rest);
+  const turn = (((name === "sin" ? whole : whole + 1) % 4) + 4) % 4;
+  return (turn > 1 ? -1 : 1) * (turn % 2 ? Math.cos(rest) : Math.sin(rest)) || 0;
 }
-const sinOf = (d: number) => (d % 180 === 0 ? 0 : Math.sin((d * Math.PI) / 180));
-const cosOf = (d: number) => ((d - 90) % 180 === 0 ? 0 : Math.cos((d * Math.PI) / 180));
 const angle = (radians: number, unit: Unit) => (unit === "Rad" ? radians : (radians * 180) / Math.PI / DEGREES[unit]);
 
-function power(x: number, y: number): number {
+/** `f` is the power as an exact fraction, if it is one. A negative number has a real power p/q when q is odd: (-8)^(2/3) is 4. */
+function power(x: number, y: number, f?: [number, number]): number {
   if (x === 0 && y <= 0) throw new CalcError("Math", -1);
   if (x < 0 && !Number.isInteger(y)) {
     const root = Math.round(1 / y);
-    if (root % 2 === 0 || Math.abs(1 / y - root) > 1e-12 * Math.abs(root)) throw new CalcError("Math", -1);
-    return -Math.pow(-x, y);
+    if (!f && Math.abs(1 / y - root) <= 1e-12 * Math.abs(root)) f = [1, root];
+    // Only simple fractions, because every number is close to a complicated one.
+    if (!f) { const near = toFraction(y)?.f; if (near && near[1] <= 1e4) f = near; }
+    if (!f || f[1] % 2 === 0) throw new CalcError("Math", -1);
+    return (f[0] % 2 === 0 ? 1 : -1) * power(-x, y);
   }
-  return Math.pow(x, y);
+  // A small error in 1.0001 would be multiplied by a large power.
+  return Math.abs(x - 1) < 0.01 ? Math.exp(y * Math.log1p(beyond(x, 1))) : Math.pow(x, y);
+}
+
+/** A fraction to a whole power stays a fraction, if it is short enough. */
+function raise(a: Value, b: Value): Value {
+  if (a.f && isFraction(a) && a.v !== 0 && Number.isInteger(b.v)) {
+    const [n, d] = a.f.map((part) => Math.pow(part, Math.abs(b.v))) as [number, number];
+    if (Math.abs(n) < 1e10 && d < 1e10) return b.v < 0 ? fraction(d, n) : fraction(n, d);
+  }
+  return num(power(a.v, b.v, b.f));
+}
+const ln = (x: number) => (x > 0.5 && x < 2 ? Math.log1p(beyond(x, 1)) : x > 0 ? Math.log(x) : NaN);
+function acos(x: number): number {
+  const near = 2 * Math.asin(Math.sqrt(-beyond(Math.abs(x), 1) / 2));
+  return Math.abs(x) < 0.5 ? Math.acos(x) : x > 0 ? near : Math.PI - near;
+}
+function acosh(x: number): number {
+  const more = beyond(x, 1);
+  return x < 1 ? NaN : x < 2 ? Math.log1p(more + Math.sqrt(more * (2 + more))) : Math.acosh(x);
+}
+function atanh(x: number): number {
+  const less = -beyond(Math.abs(x), 1);
+  return Math.abs(x) < 0.5 ? Math.atanh(x) : (Math.sign(x) * Math.log((2 - less) / less)) / 2;
 }
 
 function applyPrefix(name: string, a: Value, unit: Unit): Value {
@@ -147,22 +188,20 @@ function applyPrefix(name: string, a: Value, unit: Unit): Value {
     case "abs": return x < 0 ? applyPrefix("neg", a, unit) : a;
     case "sqrt": return num(Math.sqrt(x));
     case "cbrt": return num(Math.cbrt(x));
-    case "log": return num(x > 0 ? Math.log10(x) : NaN);
-    case "ln": return num(x > 0 ? Math.log(x) : NaN);
+    case "log": return num(x > 0.5 && x < 2 ? ln(x) / Math.LN10 : x > 0 ? Math.log10(x) : NaN);
+    case "ln": return num(ln(x));
     case "pow10": return num(Math.pow(10, x));
     case "exp": return num(Math.exp(x));
-    case "sin": return num(sinOf(degrees(x, unit)));
-    case "cos": return num(cosOf(degrees(x, unit)));
-    case "tan": { const d = degrees(x, unit), c = cosOf(d); return num(c === 0 ? NaN : sinOf(d) === 0 ? 0 : Math.tan((d * Math.PI) / 180)); }
+    case "sin": case "cos": case "tan": return num(trig(name, x, unit));
     case "asin": return num(angle(Math.asin(x), unit));
-    case "acos": return num(angle(Math.acos(x), unit));
+    case "acos": return num(angle(acos(x), unit));
     case "atan": return num(angle(Math.atan(x), unit));
     case "sinh": return num(Math.sinh(x));
     case "cosh": return num(Math.cosh(x));
     case "tanh": return num(Math.tanh(x));
     case "asinh": return num(Math.asinh(x));
-    case "acosh": return num(Math.acosh(x));
-    default: return num(Math.atanh(x));
+    case "acosh": return num(acosh(x));
+    default: return num(atanh(x));
   }
 }
 function applyPostfix(name: string, a: Value, unit: Unit): Value {
@@ -267,9 +306,9 @@ class Parser {
     while (this.next === "^" || this.next === "xrt") {
       const root = this.next === "xrt", at = this.i++, b = this.tight(() => this.postfix()), left = a;
       a = this.at(at, () => {
-        if (!root) return num(power(left.v, b.v));
+        if (!root) return raise(left, b);
         if (left.v === 0) throw new CalcError("Math", -1);
-        return num(power(b.v, 1 / left.v));
+        return num(power(b.v, 1 / left.v, left.f && [left.f[1], left.f[0]]));
       });
     }
     return a;

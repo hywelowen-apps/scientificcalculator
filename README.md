@@ -14,6 +14,16 @@ A scientific calculator web app. You key in an expression in the order you would
 
 For a minute or so after the first deployment, some files gave error 1104 while it spread. If that happens again, wait and reload.
 
+## Tests
+
+`npm test` runs three sets:
+
+- `test/calculator.test.ts`: examples of each feature, written by hand.
+- `test/expected.test.ts`: about 5,000 calculations in `test/expected.tsv`, from single functions to long expressions and physics formulas. `test/generate.py` works out what the screen should show, separately from the calculator, at 60 digits. After changing the order of operations, the constants or how answers are shown, change it to match and run it again. It needs Python with `mpmath`.
+- `test/random.test.ts`: random key presses, to check that nothing breaks.
+
+To look for faults with new cases: `python3 test/generate.py --seed 7 --scale 5 --out /tmp/more.tsv && EXPECTED=/tmp/more.tsv npm test`. For more random keys: `RUNS=50000 SEED=7 npm test`.
+
 ## Order of operations
 
 1. Functions typed after a value: x², x³, x⁻¹, x!, ° ′ ″
@@ -28,6 +38,8 @@ For a minute or so after the first deployment, some files gave error 1104 while 
 Functions typed before a value are worked out from right to left, and everything else from left to right. So `1÷2π` is 1÷(2π), `(−)2²` is −4, `6÷2(1+2)` is 1 and `2^3^2` is 64. The screen shows what a root, power or fraction applies to.
 
 Tap the expression to put the cursor there. The fraction key can be pressed before or after the top number, and SHIFT `a b/c` starts a mixed fraction. The arrows, or another press of the fraction key, move to the next part.
+
+A fraction to a whole power stays a fraction. A negative number can have a fraction as its power if the bottom of the fraction is odd, so (−8)^(2/3) is 4 and (−8)^(1/2) is an error.
 
 `%` works out the calculation at once: `1500×12%` is 180, and pressing + or − next adds or takes off that percentage. Brackets still open at the end can be left out.
 
