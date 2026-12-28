@@ -1,5 +1,5 @@
 import "./style.css";
-import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, type Key } from "./calculator.ts";
+import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, SCHEMES, type Key, type Scheme } from "./calculator.ts";
 import { layout, layoutResult, type Box, type Mark } from "./layout.ts";
 import { CONSTANTS, type ErrorKind } from "./engine.ts";
 
@@ -91,15 +91,28 @@ function place(svg: Element, b: Box, extra: string, unit: number, right: boolean
   if (!right) $("screen").dataset.more = `${from > 0.5 ? "left " : ""}${b.w - from > across + 0.5 ? "right" : ""}`;
 }
 
+const light = matchMedia("(prefers-color-scheme: light)");
+/** index.html does the same before the page first appears. */
+const resolve = (scheme: Scheme) => (scheme === "auto" ? (light.matches ? "light" : "dark") : scheme);
+function colour(): void {
+  const root = document.documentElement, scheme = resolve(calculator.scheme);
+  if (root.dataset.scheme === scheme && root.dataset.ready) return;
+  root.dataset.scheme = scheme;
+  root.dataset.ready = "true";
+  document.querySelector<HTMLMetaElement>("meta[name=theme-color]")!.content = getComputedStyle(root).getPropertyValue("--page").trim();
+}
+light.addEventListener("change", () => draw());
+
 let scroll = 0;
 function draw(): void {
   labelKeys();
+  colour();
   const view = calculator.view(), { menu, error, on } = view;
   $("menu").hidden = !menu;
   if (menu) {
     const title = document.createElement("h2");
     title.textContent = menu.title;
-    $("menu").className = menu.options.length > 4 ? "digits" : "";
+    $("menu").className = menu.look ?? "";
     $("menu").ariaLabel = menu.title;
     $("menu").replaceChildren(title, ...menu.options.map(([key, label]) => {
       const b = document.createElement("button");
@@ -107,6 +120,13 @@ function draw(): void {
       b.dataset.key = key;
       const hint = document.createElement("kbd");
       hint.textContent = { mode: "MODE", eq: "=", ac: "AC" }[key] ?? key;
+      if (menu.look === "schemes" && key !== "ac") {
+        const swatch = document.createElement("span");
+        swatch.className = "swatch";
+        swatch.dataset.scheme = resolve(SCHEMES[Number(key) - 1]!);
+        swatch.append(...[1, 2, 3].map(() => document.createElement("i")));
+        b.append(swatch);
+      }
       b.append(label, hint);
       if (key === menu.current) b.ariaCurrent = "true";
       return b;

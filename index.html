@@ -6,6 +6,13 @@
 <title>Scientific Calculator</title>
 <meta name="description" content="A scientific calculator that shows fractions, roots and powers as you would write them.">
 <meta name="theme-color" content="#181818">
+<script>
+  // Sets the colours before the page first appears.
+  try {
+    const { scheme } = JSON.parse(localStorage.getItem("scientific-calculator")) ?? {};
+    if (scheme) document.documentElement.dataset.scheme = scheme !== "auto" ? scheme : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  } catch {}
+</script>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">

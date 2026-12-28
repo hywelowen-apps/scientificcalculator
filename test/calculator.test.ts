@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Calculator, FUNCTION_KEYS, NUMBER_KEYS } from "../web/calculator.ts";
+import { Calculator, FUNCTION_KEYS, NUMBER_KEYS, SCHEMES } from "../web/calculator.ts";
 import { layout } from "../web/layout.ts";
 
 
@@ -288,5 +289,36 @@ test("any input can be drawn, with a place for the cursor at every key", () => {
     assert.ok(Number.isFinite(drawn.w + drawn.up + drawn.down));
     for (let i = 0; i <= tokens.length; i++) assert.ok(drawn.marks.has(i), `${tokens.join(" ")} at ${i}`);
     c.press("eq");
+  }
+});
+
+test("colour schemes", () => {
+  const c = press("mode 4");
+  assert.equal(c.view().menu!.current, "2");
+  assert.equal(press("3", c).scheme, "light");
+  // The menu stays open until AC or MODE, and other keys do nothing.
+  assert.equal(press("9", c).view().menu!.current, "3");
+  assert.equal(press("ac", c).view().menu, undefined);
+  const d = new Calculator();
+  d.load(c.save());
+  assert.equal(d.scheme, "light");
+  assert.equal(press("s:ac eq", d).scheme, "light");
+  d.load(d.save().replace('"light"', '"plaid"'));
+  assert.equal(d.scheme, "dark");
+});
+
+test("text stands out in every colour scheme", () => {
+  const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
+  const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const PAIRS: Record<string, string> = {
+    panel: "text strong dim red digit operator function name constant nuclear bracket", key: "text amber", "key-number": "strong amber", "key-move": "dim", "key-shift": "amber",
+    "key-sign": "sign amber", "key-danger": "red amber", amber: "on-amber", accent: "on-accent", menu: "text dim", chosen: "text strong", page: "dim",
+  };
+  for (const scheme of SCHEMES.slice(1)) {
+    const block = new RegExp(`\\[data-scheme=${scheme}\\] \\{([^}]*)\\}`).exec(css)![1]!, colours = Object.fromEntries([...block.matchAll(/--([\w-]+): (#\w+);/g)].map((m) => [m[1], m[2]!]));
+    for (const [back, fronts] of Object.entries(PAIRS)) for (const front of fronts.split(" ")) {
+      const [a, b] = [light(colours[front]!), light(colours[back]!)], contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      assert.ok(contrast >= 4.5, `${scheme}: ${front} on ${back} is ${contrast.toFixed(2)}`);
+    }
   }
 });

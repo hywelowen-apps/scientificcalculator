@@ -31,6 +31,10 @@ Tap the expression to put the cursor there. The fraction key can be pressed befo
 
 `%` works out the calculation at once: `1500×12%` is 180, and pressing + or − next adds or takes off that percentage. Brackets still open at the end can be left out.
 
+## Colours
+
+MODE 4 chooses a scheme: automatic (light or dark, as the device is), dark, light, black, ocean or sepia. They are at the top of `web/style.css`.
+
 ## Constants
 
 SHIFT and a number or operator key gives a physical constant in SI units, from [CODATA 2022](https://physics.nist.gov/constants): c, h, ħ, qₑ (the elementary charge, so that e can be Euler's number), k_B, N_A, G, ε₀, μ₀, mₑ, mₚ, mₙ and u.

@@ -33,21 +33,28 @@ const endsValue = (t: string | undefined) => t !== undefined && (isDigit(t) || i
 const MAX_STEPS = 79;
 const MAX_HISTORY = 30;
 
-type Menu = "angle" | "constants" | "notation" | "fix" | "sci" | "norm" | "drg" | "clr";
+/** Colour schemes. "auto" is light or dark, as the device is. */
+export const SCHEMES = ["auto", "dark", "light", "black", "ocean", "sepia"] as const;
+export type Scheme = (typeof SCHEMES)[number];
+
+type Menu = "angle" | "colours" | "constants" | "notation" | "fix" | "sci" | "norm" | "drg" | "clr";
+/** How a menu is laid out, when it isn't a plain list. */
+type MenuLook = "pairs" | "digits" | "schemes";
 /** Each option is a key that chooses it, and what it does. */
-const MENUS: Record<Menu, { title: string; options: [string, string][] }> = {
-  angle: { title: "Mode", options: [["1", "Degrees"], ["2", "Radians"], ["3", "Constants: SI or nuclear…"], ["mode", "Number format…"]] },
+const MENUS: Record<Menu, { title: string; options: [string, string][]; look?: MenuLook }> = {
+  angle: { title: "Mode", options: [["1", "Degrees"], ["2", "Radians"], ["3", "Constants…"], ["4", "Colours…"], ["mode", "Number format…"]], look: "pairs" },
+  colours: { title: "Colours", options: [["ac", "Done"], ["1", "Automatic"], ["2", "Dark"], ["3", "Light"], ["4", "Black"], ["5", "Ocean"], ["6", "Sepia"]], look: "schemes" },
   constants: { title: "Units of the constants", options: [["1", "SI (kg, m, s, J)"], ["2", "Nuclear (MeV, fm)"], ["mode", "Back"]] },
   notation: { title: "Number format", options: [["1", "Fixed decimal places…"], ["2", "Significant digits…"], ["3", "Normal…"], ["mode", "Close"]] },
-  fix: { title: "Decimal places", options: [..."0123456789"].map((d) => [d, ""]) },
-  sci: { title: "Significant digits (0 for 10)", options: [..."0123456789"].map((d) => [d, ""]) },
+  fix: { title: "Decimal places", look: "digits", options: [..."0123456789"].map((d) => [d, ""]) },
+  sci: { title: "Significant digits (0 for 10)", look: "digits", options: [..."0123456789"].map((d) => [d, ""]) },
   norm: { title: "Use powers of ten for", options: [["1", "Numbers below 0.01"], ["2", "Numbers below 0.000000001"]] },
   drg: { title: "The value is in", options: [["1", "Degrees"], ["2", "Radians"]] },
   clr: { title: "Clear everything, including settings and history?", options: [["eq", "Clear"], ["ac", "Cancel"]] },
 };
 
 interface Entry { tokens: string[]; value: Value }
-interface Saved { unit: Unit; nuclear?: boolean; notation: Notation; ans: Value; history: Entry[] }
+interface Saved { unit: Unit; nuclear?: boolean; scheme?: Scheme; notation: Notation; ans: Value; history: Entry[] }
 type Look = { as: "auto" | "decimal" | "mixed" | "improper" | "dms" } | { as: "eng"; offset: number };
 
 export interface View {
@@ -56,7 +63,7 @@ export interface View {
   line: string[];
   cursor?: { at: number; full: boolean };
   /** `current` is the key of the option in use. */
-  menu?: { title: string; options: [string, string][]; current?: string };
+  menu?: { title: string; options: [string, string][]; look?: MenuLook; current?: string };
   result?: Shown;
   error?: ErrorKind;
   errorAt?: number;
@@ -70,6 +77,7 @@ export class Calculator {
   unit: Unit = "Deg";
   /** Whether the constant keys give MeV and fm instead of SI units. */
   nuclear = false;
+  scheme: Scheme = "dark";
   notation: Notation = { kind: "Norm", n: 1 };
   ans: Value = zero();
   history: Entry[] = [];
@@ -253,11 +261,14 @@ export class Calculator {
   private choose(key: Key): void {
     const menu = this.menu!, n = /^\d$/.test(key.id) ? Number(key.id) : -1;
     if (key.does === "ac") { this.menu = undefined; return; }
-    if (key.id === "mode") { this.menu = menu === "angle" ? "notation" : menu === "notation" ? undefined : "angle"; return; }
+    if (key.id === "mode") { this.menu = menu === "colours" ? undefined : menu === "angle" ? "notation" : menu === "notation" ? undefined : "angle"; return; }
     if (menu === "clr") { if (key.id === "eq") this.clear(); return; }
     if (n < 0) return;
     const pick = <T>(options: T[]) => options[n - 1];
     if (menu === "fix" || menu === "sci") { this.notation = { kind: menu === "fix" ? "Fix" : "Sci", n }; this.menu = undefined; return; }
+    // Stays open, so that schemes can be compared.
+    if (menu === "colours") { this.scheme = SCHEMES[n - 1] ?? this.scheme; return; }
+    if (menu === "angle" && n === 4) { this.menu = "colours"; return; }
     if (n < 1 || n > 3) return;
     if (menu === "angle" && n < 3) { this.unit = n === 1 ? "Deg" : "Rad"; this.menu = undefined; }
     else if (menu === "angle") this.menu = "constants";
@@ -266,6 +277,7 @@ export class Calculator {
     else if (menu === "norm" && n < 3) { this.notation = { kind: "Norm", n }; this.menu = undefined; }
     else if (menu === "drg" && n < 3) { this.menu = undefined; if (this.state !== "error") this.type(n === 1 ? "ud" : "ur"); }
   }
+  /** Keeps the colours, which have nothing to do with calculating. */
   private clear(): void {
     this.unit = "Deg";
     this.nuclear = false;
@@ -294,6 +306,7 @@ export class Calculator {
   private current(menu: Menu): { current?: string } {
     const { kind, n } = this.notation;
     if (menu === "angle") return { current: { Deg: "1", Rad: "2" }[this.unit] };
+    if (menu === "colours") return { current: String(SCHEMES.indexOf(this.scheme) + 1) };
     if (menu === "constants") return { current: this.nuclear ? "2" : "1" };
     if (menu === "notation") return { current: { Fix: "1", Sci: "2", Norm: "3" }[kind] };
     return menu === kind.toLowerCase() ? { current: String(n) } : {};
@@ -310,8 +323,8 @@ export class Calculator {
   }
 
   save(): string {
-    const { unit, nuclear, notation, ans, history } = this;
-    return JSON.stringify({ unit, nuclear, notation, ans, history } satisfies Saved);
+    const { unit, nuclear, scheme, notation, ans, history } = this;
+    return JSON.stringify({ unit, nuclear, scheme, notation, ans, history } satisfies Saved);
   }
   /** Ignores anything it can't read. */
   load(json: string | null): void {
@@ -319,7 +332,7 @@ export class Calculator {
       const s = JSON.parse(json ?? "") as Saved;
       if (!["Norm", "Fix", "Sci"].includes(s.notation.kind) || !(s.notation.n >= 0 && s.notation.n <= 9) || !isValue(s.ans) || !Array.isArray(s.history)) return;
       const history = s.history.filter((h) => isValue(h.value) && Array.isArray(h.tokens) && h.tokens.every(isToken));
-      Object.assign(this, { unit: s.unit === "Rad" ? "Rad" : "Deg", nuclear: s.nuclear === true, notation: s.notation, ans: s.ans, history });
+      Object.assign(this, { unit: s.unit === "Rad" ? "Rad" : "Deg", nuclear: s.nuclear === true, scheme: SCHEMES.find((x) => x === s.scheme) ?? "dark", notation: s.notation, ans: s.ans, history });
       this.replay = this.history.length;
     } catch { /* Nothing saved yet. */ }
   }
